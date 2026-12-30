@@ -179,3 +179,32 @@ test("volumes= is another spelling of volume=, as in distrobox 2.0", () => {
   // Single values are still refused when set twice.
   eq(one(["[base]", image, "hostname=x", "[a]", "include=base", "hostname=y"].join("\n"), "a").usable, false)
 })
+
+const ARCH = "image=quay.io/toolbx/arch-toolbox:latest\n"
+
+test("a clone template is usable; its source is judged by the form, against the real boxes", () => {
+  const t = one("[copy]\nclone=base")
+  eq(t.reasons, [])
+  ok(t.usable)
+  const errors = boxes => Model.validateForm(t.form, boxes).errors.clone
+  eq(errors([]), "No box called base")
+  ok(/is running/.test(errors([{ name: "base", up: true }])))
+  eq(errors([{ name: "base", up: false }]), undefined)
+  for (const bad of ["$(id)", "a b", "-x", "a;b"]) {
+    const reasons = one("[copy]\nclone=" + bad).reasons
+    ok(reasons.some(r => r.indexOf("clone") === 0), bad + " -> " + reasons.join(" | "))
+  }
+})
+
+test("two sections with one name are both refused, and so is an include of them", () => {
+  const all = Model.fileTemplates("[a]\n" + ARCH + "[b]\ninclude=a\n[a]\n" + ARCH + "init=true\n[c]\n" + ARCH).templates
+  eq(all.map(t => [t.label, t.usable]), [["a", false], ["b", false], ["a", false], ["c", true]])
+  for (const i of [0, 1, 2]) eq(all[i].reasons[0], "[a] is in the file twice")
+})
+
+test("a broken line in an included section is reported, however deep", () => {
+  const all = Model.fileTemplates("[a]\ninclude=b\n[b]\ninclude=c\n[c]\n" + ARCH + "nonsense\n").templates
+  eq(all.map(t => t.usable), [false, false, false])
+  eq(all[0].reasons, ["[c] line 7 has no key=value"])
+  eq(all[2].reasons, ["line 7 has no key=value"])
+})

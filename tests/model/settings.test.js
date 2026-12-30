@@ -50,3 +50,7 @@ test("settingsFor passes the containerManager enum through as a string", () => {
   const bar = { layout: { right: [{ id: ID, containerManager: "docker" }] } }
   eq(Model.settingsFor(bar, ID, defaults()).containerManager, "docker")
 })
+
+test("barShown hides an empty bar only when the engine really answered", () => {
+  eq([[true, 0, true], [true, 0, false], [true, 2, true], [false, 0, true]].map(a => Model.barShown(...a)), [false, true, true, true])
+})

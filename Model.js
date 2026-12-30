@@ -210,9 +210,9 @@ function shortId(value) {
 // fields as plain JSON strings, one object per line.
 var BOX_FORMAT = '{"ID":{{json .ID}},"Names":{{json .Names}},"Image":{{json .Image}},"State":{{json .State}},"Status":{{json .Status}}}'
 
-// One line per box: its name, a tab, and the HOME distrobox gave it. Read the
+// One line per box: its full ID, a tab, and the HOME distrobox gave it. Read the
 // same way distrobox-rm reads it, from the container's environment.
-var HOME_FORMAT = '{{.Name}}\t{{range .Config.Env}}{{if and (ge (len .) 5) (eq (slice . 0 5) "HOME=")}}{{slice . 5}}{{end}}{{end}}'
+var HOME_FORMAT = '{{.Id}}\t{{range .Config.Env}}{{if and (ge (len .) 5) (eq (slice . 0 5) "HOME=")}}{{slice . 5}}{{end}}{{end}}'
 
 function parseJsonLines(raw) {
   var lines = String(raw || "").split("\n")
@@ -234,9 +234,9 @@ function parseHomes(raw) {
   for (var i = 0; i < lines.length; i++) {
     var tab = lines[i].indexOf("\t")
     if (tab === -1) continue
-    var name = normalizeName(lines[i].substring(0, tab))
+    var id = trim(lines[i].substring(0, tab))
     var home = trim(lines[i].substring(tab + 1))
-    if (isBoxName(name) && home) out[name] = home
+    if (isContainerId(id) && home) out[id] = home
   }
   return out
 }
@@ -283,12 +283,14 @@ function normalizeBox(raw, homes, hostHome) {
   var state = trim(raw && raw.State).toLowerCase()
   var status = sanitize(raw && raw.Status, 64)
   var code = exitCode(status)
-  var home = homes && homes[name] ? homes[name] : ""
-  var image = sanitize(raw && raw.Image, 160)
+  var fullId = trim(raw && raw.ID)
+  var home = homes && homes[fullId] ? homes[fullId] : ""
+  // As long as isImageRef accepts, or p could not name the image.
+  var image = sanitize(raw && raw.Image, 255)
   return {
     id: shortId(raw && raw.ID),
     // Untruncated: what a delete compares, so it only removes this container.
-    fullId: trim(raw && raw.ID),
+    fullId: fullId,
     name: name,
     image: image,
     shortImage: shortImage(image),
@@ -506,6 +508,12 @@ function logHint(follow, overflows, running) {
 function footerText(boxes) {
   var c = counts(boxes)
   return plural(c.total, "box") + " · " + c.running + " running"
+}
+
+// hideWhenEmpty is about having no boxes. An engine that does not answer may
+// have some, and is worth seeing.
+function barShown(hideWhenEmpty, total, reachable) {
+  return !hideWhenEmpty || total > 0 || !reachable
 }
 
 // The one line shown when there is nothing to list. Says why.
@@ -804,8 +812,10 @@ function nixAttrName(name) {
   return bare ? name : "\"" + name + "\""
 }
 
+// null for an image known only by its digest too: isImageRef reads "sha256:…" as
+// a name and a tag, and nothing can pull that.
 function promoteSnippet(name, image, engine) {
-  if (!isBoxName(name) || !isImageRef(image)) return null
+  if (!isBoxName(name) || !isImageRef(image) || /^sha256:[a-f0-9]{64}$/.test(image)) return null
   return "programs.nixarchy.services.boxes.machines." + nixAttrName(name) + " = {\n" +
     "  image = \"" + image + "\";\n" +
     "  # Add whatever else this box needs -- additional_packages, init_hooks,\n" +
@@ -849,7 +859,8 @@ function allowsVerb(row, verb, lock) {
 
 function removeMessage(box, hostHome) {
   if (!box) return ""
-  var home = box.home && box.home !== trim(hostHome).replace(/\/+$/, "")
+  var home = !box.home ? "Its home directory could not be read; it is kept."
+    : box.home !== trim(hostHome).replace(/\/+$/, "")
     ? "Its home directory " + box.home + " is kept."
     : "It shares your home directory, which is not touched."
   return "Delete the box “" + box.name + "”? " + home
@@ -967,7 +978,7 @@ function isVolumeList(value) {
 }
 
 function isPackageList(value) {
-  return everyToken(value, function(t) { return /^[A-Za-z0-9_.+:@=-]+$/.test(t) })
+  return everyToken(value, function(t) { return /^[A-Za-z0-9_.+:@=][A-Za-z0-9_.+:@=-]*$/.test(t) })
 }
 
 // Flags for the engine, spliced unquoted into the eval'd command. Only
@@ -997,7 +1008,8 @@ function isInitHook(value) {
 // literal "~/x" would become a directory called "~" wherever distrobox ran.
 function expandHome(path, hostHome) {
   var text = String(path || "")
-  var host = trim(hostHome).replace(/\/+$/, "")
+  // Not trimmed: a home that ends in a space must fail isPath, not lose it.
+  var host = String(hostHome || "").replace(/\/+$/, "")
   return text.indexOf("~/") === 0 && host ? host + text.substring(1) : text
 }
 
@@ -1047,6 +1059,12 @@ function emptyForm() {
   }
 }
 
+// A row that is shown but does nothing: neither keys nor the mouse select it.
+function inertField(field, form) {
+  if (!field || !form) return false
+  return (field.underAll === true && form.unshareAll === true) || (field.key === "image" && trim(form.clone) !== "")
+}
+
 var PATH_CHARS = "letters, digits and _ . / + -"
 
 // {ok, errors: {field: text}, warnings: {field: text}}. An error blocks the
@@ -1055,7 +1073,9 @@ var PATH_CHARS = "letters, digits and _ . / + -"
 // distrobox 2.0.0 splits --volume and --additional-flags at commas. It is fixed
 // after that release, and an unknown version is let through: a wrong guess
 // fails with an error and creates nothing.
-function validateForm(form, boxes, version) {
+//
+// With a hostHome, a ~ path is checked again in the form distrobox will see.
+function validateForm(form, boxes, version, hostHome) {
   var f = form || {}
   var errors = {}
   var warnings = {}
@@ -1081,6 +1101,14 @@ function validateForm(form, boxes, version) {
   if (trim(f.platform) && !isPlatform(trim(f.platform))) errors.platform = "Like linux/amd64 or linux/arm64/v8"
   if (trim(f.home) && !isPath(trim(f.home))) errors.home = "An absolute path or ~/path, using " + PATH_CHARS
   if (!isVolumeList(f.volumes)) errors.volumes = "Space-separated host:box[:ro] pairs, paths using " + PATH_CHARS
+  if (hostHome) {
+    var spelled = "~ is " + hostHome + " here; paths can only use " + PATH_CHARS
+    if (!errors.home && trim(f.home) && !isPath(expandHome(trim(f.home), hostHome))) errors.home = spelled
+    if (!errors.volumes && !everyToken(f.volumes, function(t) {
+      var parts = t.split(":")
+      return isPath(expandHome(parts[0], hostHome)) && isPath(expandHome(parts[1], hostHome))
+    })) errors.volumes = spelled
+  }
   if (!isPackageList(f.additionalPackages)) errors.additionalPackages = "Space-separated package names"
   if (!isFlagList(f.additionalFlags)) errors.additionalFlags = "Space-separated --flag or --flag=value, no spaces inside a value"
   if (version === "2.0.0") {
@@ -1100,7 +1128,7 @@ function validateForm(form, boxes, version) {
 
 // The full `distrobox create` argv for a form, or null if validateForm says no.
 function createArgv(form, engine, boxes, hostHome, version) {
-  if (!validateForm(form, boxes, version).ok) return null
+  if (!validateForm(form, boxes, version, hostHome).ok) return null
   var f = form
   var argv = detached(dbx(engine).concat(["distrobox", "create", "--yes", "--name", trim(f.name)]))
   if (trim(f.clone)) argv.push("--clone", trim(f.clone))
@@ -1366,11 +1394,16 @@ function parseAssemble(text) {
   return out
 }
 
+// {section, error}. 1.8 creates a box for each of two sections with one name
+// and 2.0 merges them, so there is no right one to pick.
 function assembleSection(parsed, name) {
+  var found = null
   for (var i = 0; i < parsed.sections.length; i++) {
-    if (parsed.sections[i].name === name) return parsed.sections[i]
+    if (parsed.sections[i].name !== name) continue
+    if (found) return { error: "[" + name + "] is in the file twice" }
+    found = parsed.sections[i]
   }
-  return null
+  return { section: found, error: "" }
 }
 
 // A section's lines with every include=X inlined in place. A section already
@@ -1392,16 +1425,17 @@ function resolveSection(parsed, name) {
       var target = String(l.value).replace(/"/g, "")
       if (chain.indexOf(target) !== -1) return { error: "circular include of [" + target + "]" }
       var inc = assembleSection(parsed, target)
-      if (!inc) return { error: "include [" + target + "] not found" }
-      var sub = expand(inc, chain.concat([target]), depth + 1)
+      if (!inc.section) return { error: inc.error || "include [" + target + "] not found" }
+      if (inc.section.errors.length > 0) return { error: "[" + target + "] " + inc.section.errors[0] }
+      var sub = expand(inc.section, chain.concat([target]), depth + 1)
       if (sub.error) return sub
       result = result.concat(sub.lines)
     }
     return { lines: result }
   }
   var start = assembleSection(parsed, name)
-  if (!start) return { error: "no section [" + name + "]" }
-  return expand(start, [name], 0)
+  if (!start.section) return { error: start.error || "no section [" + name + "]" }
+  return expand(start.section, [name], 0)
 }
 
 function joinHooks(parts) {
@@ -1465,8 +1499,8 @@ function sectionToForm(name, lines) {
 }
 
 // The "Yours" entries: one per section, usable only if it resolves, nothing
-// is refused, and validateForm accepts it (a taken name is judged at create
-// time, against the real list of boxes).
+// is refused, and validateForm accepts it. A taken name and a clone's source
+// are judged by the form, against the real list of boxes.
 function fileTemplates(text) {
   var parsed = parseAssemble(text)
   var out = []
@@ -1476,11 +1510,12 @@ function fileTemplates(text) {
     var mapped = { form: emptyForm(), refused: [], notes: [] }
     if (!isBoxName(s.name)) reasons.push("[" + s.name + "] is not a valid box name")
     var resolved = resolveSection(parsed, s.name)
-    if (resolved.error) reasons.push(resolved.error)
+    if (resolved.error) reasons.unshift(resolved.error)
     else {
       mapped = sectionToForm(s.name, resolved.lines)
       reasons = reasons.concat(mapped.refused)
       var check = validateForm(mapped.form, [])
+      if (isBoxName(mapped.form.clone)) delete check.errors.clone
       for (var k in check.errors) reasons.push(k + ": " + check.errors[k])
     }
     out.push({

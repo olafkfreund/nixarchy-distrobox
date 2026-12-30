@@ -169,9 +169,10 @@ Singleton {
     return true
   }
 
-  // Homes are one inspect per change of the set of boxes, never per poll.
-  function refreshHomes(names) {
-    var key = names.slice().sort().join("\n")
+  // Homes are one inspect per change of the set of containers, never per poll.
+  // By ID: a box made again under the same name can have another home.
+  function refreshHomes(names, ids) {
+    var key = ids.slice().sort().join("\n")
     if (key === root.homesKey || homesProcess.running) return
     root.homesKey = key
     var argv = Model.inspectHomesArgv(root.engine, names)
@@ -509,12 +510,7 @@ Singleton {
       }
       root.reachable = true
       root.rawBoxes = Model.parseJsonLines(listOut.text)
-      var names = []
-      for (var i = 0; i < root.rawBoxes.length; i++) {
-        var name = Model.normalizeName(root.rawBoxes[i].Names)
-        if (Model.isBoxName(name)) names.push(name)
-      }
-      root.refreshHomes(names)
+      root.refreshHomes(Model.boxNames(root.boxes), root.boxes.map(function(b) { return b.fullId }))
     }
   }
 
@@ -527,6 +523,8 @@ Singleton {
       // A box removed between list and inspect makes inspect fail, but it
       // still prints the others; take what came back.
       root.homes = Model.parseHomes(homesOut.text)
+      // Ask again after the next list.
+      if (code !== 0) root.homesKey = ""
     }
   }
 

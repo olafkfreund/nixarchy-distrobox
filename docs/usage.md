@@ -172,6 +172,8 @@ additional_packages="rustup"
 - The section name becomes the box name. `include` pulls in another section,
   and keys that can repeat (`volume` or `volumes`, `additional_packages`,
   `additional_flags`, the hooks) add to what they include.
+- With `clone=`, the box it names must exist and be stopped when you create.
+  The form says so if it is not.
 - Picking one fills the form. Nothing is created until you press Enter, and
   every value is checked exactly as if you had typed it.
 - The plugin reads the file itself and never runs `distrobox assemble`,
@@ -179,6 +181,7 @@ additional_packages="rustup"
   with `distrobox assemble create --file …` in a terminal.
 - **Refused, with the reason shown:** `exported_apps`, `exported_bins`,
   `root=true`, `replace=true`, unknown keys, a single-value key set twice,
+  two sections with the same name, an `include` of a section with an error,
   and any value the form would refuse. `start_now` and `name=` are ignored,
   with a note.
 - Edits to the file show up the next time you open the list. No restart is
@@ -234,7 +237,7 @@ leaves that log alone.
 
 `x` asks first, and **Cancel** is the default answer. Delete removes the
 container but keeps its home directory; the question says which directory that
-is.
+is, or that it could not be read.
 
 Only the box in the question is deleted. If a new box took its name while the
 question was open, or the container engine was switched, nothing is deleted and
@@ -290,8 +293,13 @@ packages for that distro, or choose an image that includes systemd.
 **One of your templates is listed but greyed out ("can't use").** Pick it to
 see why. The reason names the key or value the plugin refuses (see
 [Your own templates](#your-own-templates)). Fix that section in the file; the
-list updates when the file is saved. A file larger than 64 KB lists nothing, and
+list updates when the file is saved. A problem with the file as a whole, such
+as a line above the first section, is shown under **Start from**. A file larger than 64 KB lists nothing, and
 a section longer than 256 lines once its includes are added is greyed out.
+
+**An error shows as soon as you open the plugin.** It arrived while the popup and
+the menu were closed. Closing the one you read it in clears it, and so does the
+next action.
 
 **"Busy: … — press o to watch, K to cancel".** Only one change runs at a time,
 across the popup and the menu. Wait for it to finish, press `o` to watch it, or

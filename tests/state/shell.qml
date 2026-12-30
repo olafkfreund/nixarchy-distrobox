@@ -139,6 +139,25 @@ ShellRoot {
       })
     },
 
+    "home-recreated": function() {
+      listed(function() {
+        until("its home", 2000, function() { return DistroboxState.boxes[0].home === "/home/podman" }, function() {
+          DistroboxState.refresh()
+          until("the new box's home", 2000, function() { return DistroboxState.boxes[0].home === "/home/podman-again" }, pass)
+        })
+      })
+    },
+
+    "home-retry": function() {
+      listed(function() {
+        after(400, function() {
+          if (DistroboxState.boxes[0].home !== "") { finish("the first inspect should have failed"); return }
+          DistroboxState.refresh()
+          until("the home, asked for again", 2000, function() { return DistroboxState.boxes[0].home === "/home/podman" }, pass)
+        })
+      })
+    },
+
     "gap-upgrade": function() {
       listed(function() {
         t.gapArmed = true

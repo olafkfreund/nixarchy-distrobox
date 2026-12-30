@@ -22,7 +22,7 @@ test("isBoxName accepts engine names and refuses anything shell-shaped", () => {
 })
 
 test("normalizeBox reads a podman row", () => {
-  const b = box({}, { fedora: HOST_HOME + "/.local/share/distrobox/Fedora" })
+  const b = box({}, { [box({}).fullId]: HOST_HOME + "/.local/share/distrobox/Fedora" })
   eq(b.id, "09b5a26202c0")
   eq(b.name, "fedora")
   eq(b.shortImage, "fedora-toolbox:latest")
@@ -59,11 +59,12 @@ test("normalizeBoxes drops rows whose id or name cannot reach argv", () => {
   eq(Model.boxNames(list), ["fedora"])
 })
 
-test("parseHomes reads name<TAB>HOME lines from both engines", () => {
-  const raw = "fedora\t/home/user/.local/share/distrobox/Fedora\n/ubuntu\t/home/user\n/k3d-lb\t\nno-tab-line\nbad name\t/x\n"
+test("parseHomes reads id<TAB>HOME lines", () => {
+  const a = "a1".repeat(32), b = "b2".repeat(32), c = "c3".repeat(32)
+  const raw = a + "\t/home/user/.local/share/distrobox/Fedora\n" + b + "\t/home/user\n" + c + "\t\nno-tab-line\nbad id\t/x\n"
   eq(Model.parseHomes(raw), {
-    fedora: "/home/user/.local/share/distrobox/Fedora",
-    ubuntu: "/home/user"
+    [a]: "/home/user/.local/share/distrobox/Fedora",
+    [b]: "/home/user"
   })
 })
 

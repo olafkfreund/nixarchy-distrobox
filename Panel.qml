@@ -86,7 +86,7 @@ Panel {
     anchors.fill: parent
     bar: root.bar
     text: Model.Glyph.box
-    visible: !root.hideWhenEmpty || DistroboxState.counts.total > 0
+    visible: Model.barShown(root.hideWhenEmpty, DistroboxState.counts.total, DistroboxState.reachable)
     dimmed: DistroboxState.counts.running === 0
     active: DistroboxState.counts.running > 0 || DistroboxState.mutating
     useActiveColor: true
@@ -114,6 +114,7 @@ Panel {
     DistroboxView {
       id: view
       anchors.fill: parent
+      availableHeight: Math.max(0, Math.floor(panel.availableCardHeight - panel.verticalContentInset))
       foreground: root.foreground
       fontFamily: root.fontFamily
       onCloseRequested: root.close()

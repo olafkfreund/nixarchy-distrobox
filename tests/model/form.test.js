@@ -196,3 +196,37 @@ test("a comma in volumes or engine flags is refused on distrobox 2.0.0 only", ()
   ok(Model.validateForm(form({ volumes: "/a:/b:ro" }), [], "2.0.0").ok)
   ok(!/2\.0\.0/.test(Model.validateForm(form({ volumes: "/a,b" }), [], "2.0.0").errors.volumes))
 })
+
+test("a ~ path is checked again once it is expanded", () => {
+  const at = (over, home) => Model.validateForm(form(over), [], "", home).errors
+  const good = "/home/user"
+  for (const home of ["/home/user ", "/home/a user", "/home/a:b", "/home/a\"b", "/home/$(id)", "/home/a;b", "/home/ü"]) {
+    ok(at({ home: "~/x" }, home).home.indexOf("~ is ") === 0, home)
+    ok(at({ volumes: "~/x:/x" }, home).volumes.indexOf("~ is ") === 0, home)
+    ok(at({ volumes: "/a:/b /x:~/x" }, home).volumes.indexOf("~ is ") === 0, home)
+    eq(Model.createArgv(form({ home: "~/x" }), "podman", [], home), null)
+    eq(Model.createArgv(form({ volumes: "~/x:/x" }), "podman", [], home), null)
+    // A path that does not use ~ has nothing to do with the home directory.
+    eq(at({ home: "/srv/x", volumes: "/a:/b" }, home), {})
+  }
+  eq(at({ home: "~/x", volumes: "~/x:~/y:ro" }, good), {})
+  eq(at({ home: "~/x", volumes: "~/x:~/y:ro" }, undefined), {})
+})
+
+test("a package that looks like an option is refused", () => {
+  for (const bad of ["-y", "--root", "git --root", "-"]) ok(errors({ additionalPackages: bad }).additionalPackages, bad)
+  for (const good of ["@group", "g++", "a-b", "python3.12 libfoo:i386 pkg=1.2-3"]) {
+    eq(errors({ additionalPackages: good }).additionalPackages, undefined, good)
+  }
+})
+
+test("inertField: Image while cloning, the unshare rows under Unshare everything", () => {
+  const field = key => Model.visibleFields(true).find(f => f.key === key)
+  ok(Model.inertField(field("image"), form({ clone: "base" })))
+  ok(!Model.inertField(field("image"), form({ clone: "" })))
+  ok(Model.inertField(field("unshareIpc"), form({ unshareAll: true })))
+  ok(!Model.inertField(field("unshareIpc"), form({ unshareAll: false })))
+  ok(!Model.inertField(field("unshareAll"), form({ unshareAll: true, clone: "base" })))
+  ok(!Model.inertField(field("home"), form({ unshareAll: true, clone: "base" })))
+  ok(!Model.inertField(null, form({})))
+})
