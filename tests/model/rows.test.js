@@ -50,6 +50,8 @@ test("distroOf names the distro from the image alone", () => {
   eq(label("quay.io/centos/centos:stream10"), "CentOS Stream 10")
   eq(label("registry.opensuse.org/opensuse/leap:15.6"), "openSUSE Leap 15.6")
   eq(label("docker.io/library/ubuntu"), "Ubuntu")
+  eq(["gentoo-toolbox:latest", "opensuse:latest", "void-toolbox:latest"].map(i => label("registry.example/" + i)),
+    ["Gentoo", "openSUSE", "Void"])
   eq(label("localhost:5000/ubuntu"), "Ubuntu")
   eq(label("docker.io/library/ubuntu@sha256:" + "a".repeat(64)), "Ubuntu")
   eq(label("docker.io/library/ubuntu:24.04@sha256:" + "a".repeat(64)), "Ubuntu 24.04")
@@ -65,7 +67,7 @@ test("distroOf keeps the reference of an image it does not know", () => {
 test("a row shows an unusual home only; its detail has every home", () => {
   const row = (home) => Model.rowsFor([Model.normalizeBox({ ID: "f0", Names: "dev", State: "running", Status: "Up",
     Image: "docker.io/library/ubuntu:24.04" }, home ? { f0: home } : {}, "/home/user")])[0]
-  const image = " · docker.io/library/ubuntu:24.04"
+  const image = " · library/ubuntu:24.04"
   eq([row("/home/user").subtitle, row("/home/user").detail], ["Ubuntu 24.04", "~" + image])
   const usual = "/home/user/.local/share/distrobox/dev"
   eq([row(usual).subtitle, row(usual).detail], ["Ubuntu 24.04", "~/.local/share/distrobox/dev" + image])

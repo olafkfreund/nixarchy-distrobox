@@ -32,7 +32,7 @@ screenshots and recordings. The walkthrough, from install to troubleshooting, is
   machine-readable output. Running boxes come first. A box that failed shows
   red. A box you stopped shows as *Stopped*, not as an error. Each row shows
   the distro's logo and name, and the home directory when it is an unusual one.
-  The selected row shows its full image, its home and its buttons.
+  The selected row shows its image, its home and its buttons.
 - **Starts a box properly.** Start waits for distrobox's own first-run setup
   (`distrobox enter -T -- true`) instead of returning while the box is still
   installing its packages, so Enter afterwards drops straight into a shell.

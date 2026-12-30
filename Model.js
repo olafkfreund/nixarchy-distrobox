@@ -273,7 +273,9 @@ var DISTROS = {
   "centos": ["CentOS", 0xF304],
   "debian": ["Debian", 0xF306],
   "fedora": ["Fedora", 0xF30A],
+  "gentoo": ["Gentoo", 0xF30D],
   "gentoo/stage3": ["Gentoo", 0xF30D],
+  "opensuse": ["openSUSE", 0xF314],
   "opensuse/distrobox": ["openSUSE Tumbleweed", 0xF314],
   "opensuse/tumbleweed": ["openSUSE Tumbleweed", 0xF314],
   "opensuse/leap": ["openSUSE Leap", 0xF314],
@@ -281,6 +283,7 @@ var DISTROS = {
   "almalinux": ["AlmaLinux", 0xF31D],
   "kali-rolling": ["Kali Linux", 0xF327],
   "rockylinux": ["Rocky Linux", 0xF32B],
+  "void": ["Void", 0xF32E],
   "void-glibc-full": ["Void", 0xF32E],
   "void-musl-full": ["Void", 0xF32E]
 }
@@ -442,7 +445,7 @@ function rowsFor(boxes) {
       glyph: distro.glyph,
       subtitle: join([distro.label, usual ? "" : box.homeLabel]),
       // The home first: a narrow popup cuts the end off.
-      detail: join([box.homeLabel || "home unknown", box.image]),
+      detail: join([box.homeLabel || "home unknown", box.shortImage]),
       status: statusText(box),
       image: box.image,
       home: box.home,

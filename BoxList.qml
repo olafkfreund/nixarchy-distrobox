@@ -41,6 +41,9 @@ Item {
   signal actionRequested(string name, string verb)
   signal cursorRequested(string key)
 
+  // Where the pointer last was, in the window.
+  property point pointer: Qt.point(-1, -1)
+
   width: parent ? parent.width : implicitWidth
   implicitHeight: listView.height
   height: implicitHeight
@@ -128,13 +131,24 @@ Item {
       acceptedButtons: Qt.LeftButton
       cursorShape: Qt.PointingHandCursor
       onContainsMouseChanged: if (containsMouse) root.cursorRequested(rowSurface.row.key)
+      // The keys may have taken the cursor away while the pointer rested here.
+      // Only a real move takes it back: a row scrolling under a still pointer
+      // reports a new position too.
+      onPositionChanged: function(mouse) {
+        var at = mapToItem(null, mouse.x, mouse.y)
+        if (at.x === root.pointer.x && at.y === root.pointer.y) return
+        root.pointer = at
+        if (!rowSurface.hasCursor) root.cursorRequested(rowSurface.row.key)
+      }
       onClicked: root.actionRequested(rowSurface.row.name, "enter")
     }
 
     PanelToolTip {
       fontSize: root.fontLabel
       visible: rowMouse.containsMouse
-      text: "Enter " + rowSurface.row.name + " in a terminal  (enter)"
+      // In full: the row itself cuts a long home or image short.
+      text: "Enter " + rowSurface.row.name + " in a terminal  (enter)\n"
+        + rowSurface.row.home + "\n" + rowSurface.row.image
       fontFamily: root.fontFamily
     }
 

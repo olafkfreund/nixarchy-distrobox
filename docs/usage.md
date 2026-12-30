@@ -85,9 +85,11 @@ The popup lists your boxes, running ones first. Each row shows:
   exit code.
 
 The selected row, under the pointer or the keyboard cursor, shows its home
-directory and full image instead (`~` means the box shares your home), and its
+directory and image instead (`~` means the box shares your home), and its
 buttons: enter, start or stop, restart, upgrade and, set apart, delete. They do the
-same as the keys. A failed box always shows its buttons, and its start button says
+same as the keys. When a long home or image is cut short, the tooltip has both in
+full; without a mouse, `x` asks with the full home and `p` shows the full image.
+A failed box always shows its buttons, and its start button says
 **Try again**.
 
 ## The full-screen menu
