@@ -510,6 +510,12 @@ function footerText(boxes) {
   return plural(c.total, "box") + " · " + c.running + " running"
 }
 
+// hideWhenEmpty is about having no boxes. An engine that does not answer may
+// have some, and is worth seeing.
+function barShown(hideWhenEmpty, total, reachable) {
+  return !hideWhenEmpty || total > 0 || !reachable
+}
+
 // The one line shown when there is nothing to list. Says why.
 function emptyText(state) {
   if (!state.everLoaded) return "Loading…"

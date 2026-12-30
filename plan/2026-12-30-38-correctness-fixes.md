@@ -181,6 +181,20 @@ None yet.
 - 3: `node tests/run.js` → 125 passed
 - 3: `tests/state/run.sh home-recreated home-retry stale-homes delete-engine-changed` → all pass
 - 3: `podman and docker: list ID compared with inspect .Id` → the same 64 characters
+- 4 red: `offscreen view run on the code of step 3` → 4 failed: late error, reason for p, log and form 442 pixels high of 400
+- 4: `offscreen view run` → all pass; log and form exactly 400 pixels high; no binding loop
+- 4: `node tests/run.js` → 126 passed
+- 4: `tests/state/run.sh` → 26 of 26 pass
+- O1: `offscreen view run` → a clone template is picked and its missing source is shown at once
+- O2: `node tests/run.js` → same name twice and broken includes refused
+- O3: `tests/state/run.sh home-recreated home-retry` → both pass
+- O4: `offscreen view run` → open, close, error, close again, open: the error is there
+- O5: `node tests/run.js` → barShown passes
+- O6: `node tests/run.js` → six hostile home directories refused
+- O7: `node tests/run.js` → a 255-character name gives a snippet, a bare digest does not
+- O8: `offscreen view run` → the error of a stray line is on the Start from row
+- O9: `offscreen view run` → view 400 of 400 pixels, last form field inside
+- O10: `offscreen view run` → Down, Up and a click do not select Image while cloning
 
 ## Review triage
 

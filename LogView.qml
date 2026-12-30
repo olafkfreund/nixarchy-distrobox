@@ -28,7 +28,7 @@ FocusScope {
   property int fontHero: Style.font.display
 
 
-  // Set by the host from the room it actually has; the default is what this
+  // The most this whole view may take, title and hint included. Set by the host from the room it actually has; the default is what this
   // was fixed at before, for a host that assigns nothing.
   property int maxHeight: Style.space(340)
 
@@ -39,7 +39,9 @@ FocusScope {
   signal backRequested()
   signal cancelRequested()
 
-  implicitHeight: header.implicitHeight + Style.spacing.md + logList.height + Style.spacing.md + hint.implicitHeight
+  readonly property real chrome: header.implicitHeight + hint.implicitHeight + Style.spacing.md * 2
+
+  implicitHeight: root.chrome + logList.height
 
   function toEnd() {
     root.follow = true
@@ -116,7 +118,7 @@ FocusScope {
     ListView {
       id: logList
       width: parent.width
-      height: root.maxHeight
+      height: Math.max(0, root.maxHeight - root.chrome)
       clip: true
       boundsBehavior: Flickable.StopAtBounds
       model: root.lines

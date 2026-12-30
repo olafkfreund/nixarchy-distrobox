@@ -74,14 +74,16 @@ FocusScope {
   // cycle: card.height -> implicitHeight -> availableContent -> height ->
   // card.height. Taking the budget from the panel instead means the binding
   // depends only on the monitor, which nothing downstream can feed.
-  // 0 means "unbounded": the bar popup sizes itself from implicitHeight.
+  // 0 means "unbounded".
   property int availableHeight: 0
 
-  // A floor so a very short screen still shows something, and a fallback to
-  // what these were fixed at before for an unbounded host.
-  readonly property int availableContent: root.availableHeight > 0
-    ? Math.max(Style.space(120), root.availableHeight - root.fixedChrome)
-    : Style.space(520)
+  // A floor so a very short screen still shows something. The menu takes all
+  // its host gives; the bar popup stays a popup on a tall screen.
+  readonly property int availableContent: {
+    if (root.availableHeight <= 0) return Style.space(520)
+    var room = Math.max(Style.space(120), root.availableHeight - root.fixedChrome)
+    return root.large ? room : Math.min(Style.space(520), room)
+  }
 
   signal closeRequested()
   signal switchPanelRequested(int direction)
@@ -152,8 +154,10 @@ FocusScope {
 
   // Called every time the surface opens: fresh cursor, empty filter, back to
   // the list. Never touches the stream or its log: a create in flight survives
-  // any number of closes.
+  // any number of closes. An error stays too: it arrived while nothing was
+  // open, so nobody has seen it yet.
   function reset() {
+    shown = true
     mode = "list"
     cursorActive = false
     cursorKey = ""
@@ -161,7 +165,6 @@ FocusScope {
     filterField.text = ""
     rememberCursor(0)
     filterField.focus = false
-    DistroboxState.lastError = ""
     helpOpen = false
     closeConfirm()
     filterHeld = false
@@ -221,15 +224,24 @@ FocusScope {
   // leaves the stream alone.
   function promote(box) {
     var snippet = Model.promoteSnippet(box.name, box.image, DistroboxState.engine)
-    if (!snippet) return
+    if (!snippet) {
+      DistroboxState.lastError = "No snippet for " + box.name + ": its image has no name to pull it by"
+      return
+    }
     DistroboxState.copyText(snippet)
     root.snippetName = box.name
     root.snippetLines = snippet.split("\n")
     setMode("snippet")
   }
 
-  // Called when the surface closes.
+  // Between reset() and dismiss(), so while the surface is open.
+  property bool shown: false
+
+  // Called when the surface closes, and by the menu also when it was closed
+  // already. The error that was on screen has been seen.
   function dismiss() {
+    if (shown) DistroboxState.lastError = ""
+    shown = false
     helpOpen = false
     closeConfirm()
   }

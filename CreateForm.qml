@@ -37,7 +37,7 @@ FocusScope {
   property int fontHero: Style.font.display
 
 
-  // Set by the host from the room it actually has; the default is what this
+  // The most this whole form may take, title and hint included. Set by the host from the room it actually has; the default is what this
   // was fixed at before, for a host that assigns nothing.
   property int maxHeight: Style.space(400)
 
@@ -280,6 +280,7 @@ FocusScope {
     spacing: Style.spacing.md
 
     Row {
+      id: heading
       width: parent.width
       spacing: Style.spacing.md
 
@@ -306,7 +307,8 @@ FocusScope {
     Flickable {
       id: flick
       width: parent.width
-      height: Math.min(fieldsColumn.implicitHeight, root.maxHeight)
+      height: Math.min(fieldsColumn.implicitHeight,
+        Math.max(0, root.maxHeight - heading.implicitHeight - hint.implicitHeight - formColumn.spacing * 2))
       contentHeight: fieldsColumn.implicitHeight
       clip: true
       boundsBehavior: Flickable.StopAtBounds
@@ -530,6 +532,7 @@ FocusScope {
     }
 
     Text {
+      id: hint
       width: parent.width
       horizontalAlignment: Text.AlignRight
       text: {
