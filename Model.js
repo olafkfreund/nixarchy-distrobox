@@ -43,6 +43,7 @@ var SHORTCUTS = [
   { group: "Box", keys: "p", text: "Copy a Nix snippet that declares it in nixarchy" },
 
   { group: "All boxes", keys: "c", text: "Create a new box" },
+  { group: "All boxes", keys: "1  2  3  4", text: "With no boxes yet: start from that distro" },
   { group: "All boxes", keys: "U", text: "Upgrade every box" },
   { group: "All boxes", keys: "S", text: "Stop every running box" },
 
@@ -603,12 +604,17 @@ function barShown(hideWhenEmpty, total, reachable) {
 }
 
 // The one line shown when there is nothing to list. Says why.
+// No box at all, running or not: the moment to offer the distros. A filter or
+// hidden stopped boxes can empty the list too, and those are not it.
+function offersTemplates(state) {
+  return state.everLoaded === true && state.reachable === true && state.total === 0
+}
+
 function emptyText(state) {
   if (!state.everLoaded) return "Loading…"
   if (!state.reachable) return (state.engine || "podman") + " unreachable"
-  if (state.filtered) return "Nothing matches that filter"
-  if (!state.showStopped) return "No running boxes"
-  return "No boxes yet — press c to create one"
+  if (offersTemplates(state)) return "No boxes yet. Pick a distro, or press c."
+  return state.filtered ? "Nothing matches that filter" : "No running boxes"
 }
 
 var GO_TIMESTAMP = /^\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d /
@@ -1393,6 +1399,15 @@ function applyTemplate(form, id) {
   next.additionalPackages = joinPackages(t.packages, next.init === true ? t.initPackages : "")
   next.home = ownHome(next.name)
   return next
+}
+
+// The form as it opens: on Fedora, or on the distro picked from an empty list,
+// with that distro's id as the suggested name.
+function startForm(id, boxes) {
+  var form = emptyForm()
+  var picked = templateById(id)
+  if (picked && !boxByName(boxes, picked.id)) form.name = picked.id
+  return applyTemplate(form, picked ? picked.id : "fedora")
 }
 
 function ownHome(name) {

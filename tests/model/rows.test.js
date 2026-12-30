@@ -117,13 +117,17 @@ test("counts, summaryText and footerText", () => {
   eq(Model.footerText([running("a")]), "1 box · 1 running")
 })
 
-test("emptyText says why the list is empty", () => {
-  const base = { everLoaded: true, reachable: true, engine: "podman", filtered: false, showStopped: true }
-  eq(Model.emptyText(Object.assign({}, base, { everLoaded: false })), "Loading…")
-  eq(Model.emptyText(Object.assign({}, base, { reachable: false })), "podman unreachable")
-  eq(Model.emptyText(Object.assign({}, base, { filtered: true })), "Nothing matches that filter")
-  eq(Model.emptyText(Object.assign({}, base, { showStopped: false })), "No running boxes")
-  eq(Model.emptyText(base), "No boxes yet — press c to create one")
+test("emptyText says why the list is empty; only no boxes at all offers the distros", () => {
+  const base = { everLoaded: true, reachable: true, engine: "podman", filtered: false, showStopped: true, total: 0 }
+  const both = (over) => { const s = Object.assign({}, base, over); return [Model.emptyText(s), Model.offersTemplates(s)] }
+  const none = "No boxes yet. Pick a distro, or press c."
+  eq(both({}), [none, true])
+  eq(both({ everLoaded: false }), ["Loading…", false])
+  eq(both({ reachable: false }), ["podman unreachable", false])
+  eq(both({ total: 3, filtered: true }), ["Nothing matches that filter", false])
+  eq(both({ total: 3, showStopped: false }), ["No running boxes", false])
+  eq(both({ showStopped: false }), [none, true])
+  eq(both({ filtered: true }), [none, true])
 })
 
 test("every shortcut group renders, in the order first seen", () => {

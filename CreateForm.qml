@@ -80,9 +80,10 @@ FocusScope {
 
   implicitHeight: formColumn.implicitHeight
 
-  // Called every time the form opens: a clean form, cursor on the name.
-  function start() {
-    root.form = Model.applyTemplate(Model.emptyForm(), "fedora")
+  // Called every time the form opens: a clean form, cursor on the name. With a
+  // template id, its name is suggested and selected, so typing replaces it.
+  function start(id) {
+    root.form = Model.startForm(id, root.boxes)
     root.advanced = false
     root.touched = ({})
     root.attempted = false
@@ -92,6 +93,12 @@ FocusScope {
     root.templateNotice = ""
     root.fieldIndex = 0
     Qt.callLater(root.focusCurrent)
+    if (root.form.name) Qt.callLater(root.selectName)
+  }
+
+  function selectName() {
+    var item = fieldRepeater.itemAt(0)
+    if (item) item.selectText()
   }
 
   function setValue(key, value) {
@@ -341,6 +348,7 @@ FocusScope {
               : root.templateNotice || (root.fileErrors.length > 0 ? "Your templates file: " + root.fileErrors[0] : "")
 
             function takeFocus() { input.forceActiveFocus() }
+            function selectText() { input.selectAll() }
 
             width: fieldsColumn.width
             implicitHeight: body.implicitHeight + Style.spacing.sm * 2

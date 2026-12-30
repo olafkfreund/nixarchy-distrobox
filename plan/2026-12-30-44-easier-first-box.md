@@ -191,6 +191,9 @@ Revert the merge. No stored data or setting changes.
 - 4 red: `node tests/run.js` → 6 failed
 - 4: `node tests/run.js` → 140 passed
 - 4: `offscreen view run` → the --home of five created boxes is right, the line under Distro shows with the cursor on Name, a bad Home plus a missing Name opens Advanced on Name
+- 5 red: `node tests/run.js` → 2 failed
+- 5: `node tests/run.js` → 141 passed
+- 5: `offscreen view run` → buttons and digits only with no boxes, a digit in the filter stays text, a pick by key and by pointer, typing replaces the suggested name and the home follows
 
 ## Review triage
 

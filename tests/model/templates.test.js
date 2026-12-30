@@ -137,3 +137,13 @@ test("the Distro field sits right after Name", () => {
   eq(Model.FORM_FIELDS[1].key, "template")
   eq(Model.FORM_FIELDS[1].kind, "template")
 })
+
+test("startForm: Fedora, or the picked distro with its id as the name", () => {
+  const plain = Model.startForm()
+  eq([plain.name, plain.template, plain.homeAuto], ["", "fedora", true])
+  const arch = Model.startForm("arch", [])
+  eq([arch.name, arch.template, arch.home], ["arch", "arch", "~/.local/share/distrobox/arch"])
+  eq(Model.startForm("arch", [{ name: "arch" }]).name, "")
+  eq(Model.startForm("nope", []).template, "fedora")
+  for (const t of Model.TEMPLATES) eq(Model.validateForm(Model.plainForm(Model.startForm(t.id, [])), []).errors, {}, t.id)
+})
