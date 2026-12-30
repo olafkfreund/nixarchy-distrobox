@@ -484,7 +484,22 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             spacing: Style.spacing.sm
 
+            Button {
+              visible: root.mode === "list"
+              anchors.verticalCenter: parent.verticalCenter
+              iconText: Model.Glyph.plus
+              text: "New box"
+              tooltipText: "New box  (c)"
+              bordered: true
+              foreground: root.foreground
+              fontFamily: root.fontFamily
+              fontSize: root.fontRow
+              iconSize: root.fontGlyph
+              onClicked: root.openForm()
+            }
+
             PanelActionButton {
+              anchors.verticalCenter: parent.verticalCenter
               fontSize: root.fontIcon
               iconText: Model.Glyph.keyboard
               tooltipText: "Keyboard shortcuts  (?)"
@@ -494,6 +509,7 @@ FocusScope {
             }
 
             PanelActionButton {
+              anchors.verticalCenter: parent.verticalCenter
               fontSize: root.fontIcon
               iconText: Model.Glyph.refresh
               tooltipText: "Refresh  (u)"
@@ -512,6 +528,7 @@ FocusScope {
             }
 
             PanelActionButton {
+              anchors.verticalCenter: parent.verticalCenter
               fontSize: root.fontIcon
               visible: DistroboxState.counts.running > 0
               enabled: !DistroboxState.mutating
