@@ -183,7 +183,8 @@ Revert the merge. No stored data or setting changes.
 - 2 red: `tests/state/run.sh steps-create steps-refused steps-all steps-cancel steps-gap` → 5 failed
 - 2: `tests/state/run.sh` → 32 of 32 pass
 - 3: `offscreen view run` → l both ways, failure opens the log, the form is left alone, the snippet stays lines, the next job starts on the step
-- 3: `offscreen view runs of #36, #38 and #43` → 0 failed
+- 3 red: `offscreen view run of #38` → 2 failed: the step face did not shrink on a tiny screen, and the old check expected the log face
+- 3: `offscreen view runs of #36, #38 and #43` → 0 failed after the fix, the #38 run now looks at both faces
 - 3: `node tests/run.js` → 135 passed
 
 ## Review triage

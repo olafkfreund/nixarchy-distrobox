@@ -57,7 +57,7 @@ FocusScope {
 
   readonly property real chrome: header.implicitHeight + hint.implicitHeight + Style.spacing.md * 2
 
-  implicitHeight: root.chrome + (root.showLines ? logList.height : stepFace.implicitHeight)
+  implicitHeight: root.chrome + (root.showLines ? logList.height : stepFace.height)
 
   function toEnd() {
     root.follow = true
@@ -138,6 +138,8 @@ FocusScope {
       id: stepFace
       visible: !root.showLines
       width: parent.width
+      height: Math.min(implicitHeight, Math.max(0, root.maxHeight - root.chrome))
+      clip: true
       spacing: Style.spacing.sm
 
       Text {
