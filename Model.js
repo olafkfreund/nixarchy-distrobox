@@ -1036,7 +1036,11 @@ var PATH_CHARS = "letters, digits and _ . / + -"
 
 // {ok, errors: {field: text}, warnings: {field: text}}. An error blocks the
 // create; a warning is shown and allowed.
-function validateForm(form, boxes) {
+//
+// distrobox 2.0.0 splits --volume and --additional-flags at commas. It is fixed
+// after that release, and an unknown version is let through: a wrong guess
+// fails with an error and creates nothing.
+function validateForm(form, boxes, version) {
   var f = form || {}
   var errors = {}
   var warnings = {}
@@ -1064,6 +1068,13 @@ function validateForm(form, boxes) {
   if (!isVolumeList(f.volumes)) errors.volumes = "Space-separated host:box[:ro] pairs, paths using " + PATH_CHARS
   if (!isPackageList(f.additionalPackages)) errors.additionalPackages = "Space-separated package names"
   if (!isFlagList(f.additionalFlags)) errors.additionalFlags = "Space-separated --flag or --flag=value, no spaces inside a value"
+  if (version === "2.0.0") {
+    var fields = ["volumes", "additionalFlags"]
+    for (var i = 0; i < fields.length; i++) {
+      if (!errors[fields[i]] && String(f[fields[i]] || "").indexOf(",") !== -1)
+        errors[fields[i]] = "distrobox 2.0.0 breaks this at the comma; other versions do not"
+    }
+  }
   if (!isPreInitHook(f.preInitHooks)) errors.preInitHooks = "Cannot contain \" \\ $ ` or line breaks"
   if (!isInitHook(f.initHooks)) errors.initHooks = "Cannot contain ' or line breaks"
 
@@ -1073,8 +1084,8 @@ function validateForm(form, boxes) {
 }
 
 // The full `distrobox create` argv for a form, or null if validateForm says no.
-function createArgv(form, engine, boxes, hostHome) {
-  if (!validateForm(form, boxes).ok) return null
+function createArgv(form, engine, boxes, hostHome, version) {
+  if (!validateForm(form, boxes, version).ok) return null
   var f = form
   var argv = detached(dbx(engine).concat(["distrobox", "create", "--yes", "--name", trim(f.name)]))
   if (trim(f.clone)) argv.push("--clone", trim(f.clone))

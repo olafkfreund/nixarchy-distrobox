@@ -179,3 +179,20 @@ test("emptyForm returns a fresh object each time (reopening starts from defaults
   eq(second.init, false)
   ok(first !== second)
 })
+
+test("a comma in volumes or engine flags is refused on distrobox 2.0.0 only", () => {
+  const form = over => Object.assign(Model.emptyForm(), { name: "t1", image: "quay.io/a/b:1" }, over)
+  const commas = { volumes: "/a:/b:ro,z", additionalFlags: "--env=A=1,2" }
+  for (const key of Object.keys(commas)) {
+    const f = form({ [key]: commas[key] })
+    ok(/2\.0\.0/.test(Model.validateForm(f, [], "2.0.0").errors[key]), key)
+    eq(Model.createArgv(f, "podman", [], "/home/user", "2.0.0"), null)
+    for (const version of ["1.8.2.5", "2.0.1", "", undefined]) {
+      ok(Model.validateForm(f, [], version).ok, key + " on " + version)
+      ok(Model.createArgv(f, "podman", [], "/home/user", version).some(a => a.indexOf(",") !== -1))
+    }
+  }
+  // Without a comma nothing changes, and a worse error keeps its own text.
+  ok(Model.validateForm(form({ volumes: "/a:/b:ro" }), [], "2.0.0").ok)
+  ok(!/2\.0\.0/.test(Model.validateForm(form({ volumes: "/a,b" }), [], "2.0.0").errors.volumes))
+})
