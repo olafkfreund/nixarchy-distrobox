@@ -126,35 +126,42 @@ Closing a surface never stops a job.
 
 ### Create a box
 
-1. Press `c`, or click **New box**. The form opens with the cursor on **Name**.
-2. Type a name, then Tab to **Start from** to begin from a template, or skip
-   it. Press ↓ for the list, type to filter it, and Enter to pick. A
-   template fills the image, a home under `~/.local/share/distrobox/<name>`,
-   and, with **Init** on, the packages systemd needs on that distro. Every
-   field stays editable, and **Blank** puts the defaults back. The built-in
-   Fedora, Ubuntu 24.04, Debian 12 and Arch templates are marked *tested*:
-   each was created with Init on and started on nixarchy with systemd as
-   PID 1.
-3. Tab to **Image**. The default is the Fedora toolbox. Press
-   ↓ to move into the list of curated images and Enter to pick one, or type
-   any full reference (`registry/path:tag`).
-4. Tab through the rest:
-   - **Home directory**: leave it empty to share your home, or give a path such
-     as `~/.local/share/distrobox/mybox`.
-   - **Extra packages**: installed on first start.
-   - **Init**: runs systemd inside the box.
-   - **NVIDIA**: shares your driver.
-5. **Advanced** (press Space on it) holds:
-   - hostname;
-   - clone (Space cycles through your stopped boxes);
-   - volumes (`host:box[:ro]`, space-separated);
-   - engine flags (`--flag` or `--flag=value`);
-   - init and pre-init hooks;
-   - platform;
-   - the `--unshare-*` switches and `--no-entry`.
-6. Press Enter, or click **Create**. If something is wrong, the field says what, and nothing runs.
-   Otherwise the log opens and shows the image pull and the create as they
-   happen.
+1. Press `c`, or click **New box**. With no boxes yet, the list offers Fedora,
+   Ubuntu, Debian and Arch: click one, or press `1` to `4`, and the form opens
+   on it with a name filled in. Type to replace the name.
+2. Type a **Name**.
+3. **Distro** starts on Fedora. For another, Tab to it, press ↓ for the list,
+   type to filter it, and Enter to pick. The line under it says which image the
+   box is made from and whose home directory it gets:
+   - a distro gives the box its own home, `~/.local/share/distrobox/<name>`,
+     and the home follows the name while you type;
+   - **Blank** is the Fedora image with your own home directory, shared.
+4. Press Enter, or click **Create**. If something is wrong, the field says what,
+   and nothing runs. Otherwise the panel shows what the job is doing and for how
+   long: downloading the image, then creating the box. `l` switches to the full
+   log and back. If the create fails, the log is shown at once.
+
+**Advanced** (press Space on it) holds everything else, and every field stays
+editable:
+
+- **Image**: press ↓ to move into the list of curated images and Enter to pick
+  one, or type any full reference (`registry/path:tag`);
+- **Home directory**: once you edit it, it no longer follows the name. Leave it
+  empty to share your home;
+- **Extra packages**: installed on first start;
+- **Init**: runs systemd inside the box. With a distro picked, it also adds the
+  packages systemd needs there;
+- **NVIDIA**: shares your driver;
+- hostname;
+- clone (Space cycles through your stopped boxes);
+- volumes (`host:box[:ro]`, space-separated);
+- engine flags (`--flag` or `--flag=value`);
+- init and pre-init hooks;
+- platform;
+- the `--unshare-*` switches and `--no-entry`.
+
+The Fedora, Ubuntu 24.04, Debian 12 and Arch templates are marked *tested*: each
+was created with Init on and started on nixarchy with systemd as PID 1.
 
 A new box is created but not yet set up. Its first start (`s`, or Enter to
 enter it) runs distrobox's setup, which installs its packages and can take a
@@ -164,7 +171,7 @@ few minutes.
 
 Your own boxes can be templates too. Put them in a `distrobox assemble` file at
 `~/.config/distrobox/boxes.ini` (the **Your templates** setting changes the
-path). Each `[section]` then appears under **Start from**, marked *yours*:
+path). Each `[section]` then appears under **Distro**, marked *yours*:
 
 ```ini
 [dev-ubuntu]
@@ -178,7 +185,7 @@ include=dev-ubuntu
 additional_packages="rustup"
 ```
 
-![The Start from list: the built-in templates, then dev-ubuntu and dev-ubuntu-rust marked yours, and dev-root greyed out](https://olafkfreund.github.io/nixarchy-distrobox/img/templates.png)
+![The Distro list: the built-in templates, then dev-ubuntu and dev-ubuntu-rust marked yours, and dev-root greyed out](https://olafkfreund.github.io/nixarchy-distrobox/img/templates.png)
 
 - The section name becomes the box name. `include` pulls in another section,
   and keys that can repeat (`volume` or `volumes`, `additional_packages`,
@@ -208,12 +215,15 @@ additional_packages="rustup"
 
 ### Upgrade
 
-`g` upgrades the box under the cursor and `U` upgrades every box. The log opens
-and follows the package manager's output:
+`g` upgrades the box under the cursor and `U` upgrades every box. The panel
+shows the current step, the elapsed time and the last line printed; for `U` also
+which box it is on:
+- press `l` for the full log, which follows the package manager's output, and
+  `l` again to go back to the step;
 - press Esc to go back to the list; the upgrade keeps running, and the footer
-  says so;
-- press `o` at any time to see the log again;
-- `j` and `k` scroll it, and `G` jumps back to the end.
+  shows the step and the time;
+- press `o` at any time to see it again. After a failure, that is the log;
+- in the log, `j` and `k` scroll, and `G` jumps back to the end.
 
 `U` upgrades the boxes one at a time, in list order, and starts any that are
 stopped. A box that fails does not stop the rest: the last line of the log
@@ -298,14 +308,14 @@ can. Remove that line if you have it.
 
 **A box made with Init fails its first start: "no init found".** `--init`
 needs an image that ships an init system, and the toolbox images do not.
-Recreate it from a **Start from** template with Init on, which adds the right
+Recreate it from a built-in distro with Init on, which adds the right
 packages for that distro, or choose an image that includes systemd.
 
 **One of your templates is listed but greyed out ("can't use").** Pick it to
 see why. The reason names the key or value the plugin refuses (see
 [Your own templates](#your-own-templates)). Fix that section in the file; the
 list updates when the file is saved. A problem with the file as a whole, such
-as a line above the first section, is shown under **Start from**. A file larger than 64 KB lists nothing, and
+as a line above the first section, is shown under **Distro**. A file larger than 64 KB lists nothing, and
 a section longer than 256 lines once its includes are added is greyed out.
 
 **An error shows as soon as you open the plugin.** It arrived while the popup and

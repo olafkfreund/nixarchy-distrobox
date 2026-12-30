@@ -3,8 +3,8 @@
 [distrobox](https://distrobox.it/) for [Omarchy](https://omarchy.org/) on NixOS, on
 the bar and on a key. Every box with its image and home directory. Enter one in a
 terminal, start, stop, restart, upgrade or delete it. Create a new one from a
-form that knows every `distrobox create` flag. Create and upgrade stream their
-output into the panel, so a multi-minute image pull or package upgrade doesn't
+form that knows every `distrobox create` flag. Create and upgrade show
+their progress in the panel, so a multi-minute image pull or package upgrade doesn't
 tie up a terminal.
 
 [![A 90-second tour of nixarchy.distrobox: the menu, a create from a template, a first start, an upgrade and the bar popup. Click to watch it on the site.](docs/img/tour.png)](https://olafkfreund.github.io/nixarchy-distrobox/)
@@ -36,16 +36,18 @@ screenshots and recordings. The walkthrough, from install to troubleshooting, is
 - **Starts a box properly.** Start waits for distrobox's own first-run setup
   (`distrobox enter -T -- true`) instead of returning while the box is still
   installing its packages, so Enter afterwards drops straight into a shell.
-- **Creates from a form**, opened with `c` or the **New box** button. The common fields come first: name, image (picked
-  from a list of fully qualified toolbox images, or typed), home, extra
-  packages, init and NVIDIA. Everything else sits behind Advanced: hostname,
+- **Creates from a form**, opened with `c` or the **New box** button. It asks for a name and a distro,
+  and says which image the box is made from and whose home directory it gets.
+  Everything else sits behind Advanced: image (picked from a list of fully
+  qualified toolbox images, or typed), home, extra packages, init, NVIDIA, hostname,
   clone, volumes, engine flags, init and pre-init hooks, platform, the six
   `--unshare-*` switches and `--no-entry`. Bad input is flagged inline before
   anything runs.
-- **Starts from a template.** Tested Fedora, Ubuntu, Debian and Arch
-  templates, and your own from a `distrobox assemble` file
+- **Starts from a distro.** Tested Fedora, Ubuntu, Debian and Arch
+  templates, each with its own home directory (an empty list offers them as buttons), and your own from a `distrobox assemble` file
   (`~/.config/distrobox/boxes.ini`), which the plugin reads but never runs.
-- **Streams create and upgrade** into a log in the panel. Esc hides the log
+- **Shows what create and upgrade are doing:** the step, the time, and the full
+  log with `l`. Esc goes back to the list
   and the job keeps running; `o` brings it back. `U` upgrades every box one at
   a time, and a box that fails does not stop the rest.
 - **Keeps a box you made by hand.** `p` copies a Nix snippet that declares it
@@ -72,9 +74,10 @@ The same list is on the `?` sheet inside the panel (`Model.SHORTCUTS`).
 | `y` | Copy its name |
 | `p` | Copy a Nix snippet that declares it in nixarchy |
 | `c` | Create a new box |
+| `1` `2` `3` `4` | With no boxes yet: start from that distro |
 | `U` | Upgrade every box |
 | `S` | Stop every running box |
-| `o` | Show the create / upgrade log |
+| `o` | Show the progress and log of a create / upgrade |
 | `K` | Cancel the running operation and free the lock; it is killed if it has not stopped after 10 seconds |
 | `u` | Refresh now |
 | `?` | Show this list |
@@ -85,7 +88,7 @@ The same list is on the `?` sheet inside the panel (`Model.SHORTCUTS`).
 | Key | Does |
 | --- | --- |
 | `tab` `↓` / `shift+tab` `↑` | Next / previous field |
-| `↓` on Start from | Into the template list; type to filter, `enter` picks, `esc` goes back |
+| `↓` on Distro | Into the template list; type to filter, `enter` picks, `esc` goes back |
 | `↓` on Image | Into the image list; `enter` picks, `esc` goes back |
 | `space` | Flip a switch, open Advanced, cycle the clone source |
 | `j` `k` | Move between switch rows (in a text field they type) |
@@ -96,6 +99,7 @@ The same list is on the `?` sheet inside the panel (`Model.SHORTCUTS`).
 
 | Key | Does |
 | --- | --- |
+| `l` | Switch between the current step and the full log |
 | `j` `k` | Scroll (stops following) |
 | `G` `end` | Jump to the end and follow |
 | `esc` | Back to the list; the job keeps running |
@@ -157,7 +161,7 @@ Set these in the bar widget's settings (Super+Alt+B), or inline on its entry in
 | `showStopped` | `true` | Off hides stopped boxes from the list. They still count, a name one uses is still taken, and IPC can still start one. |
 | `containerManager` | `podman` | `podman` or `docker`. The list is read from this engine, and every distrobox command runs with `DBX_CONTAINER_MANAGER` set to it (and `DBX_NON_INTERACTIVE=0`, so a box that vanished is never created again, and without `NOTIFY_SOCKET`, so stopping a box cannot end your desktop session). |
 | `hideWhenEmpty` | `false` | Hide the bar glyph while there are no boxes. It stays visible when the engine cannot be reached. |
-| `templatesFile` | `~/.config/distrobox/boxes.ini` | A `distrobox assemble` file whose sections appear under **Start from** as your own templates. Read, never run. |
+| `templatesFile` | `~/.config/distrobox/boxes.ini` | A `distrobox assemble` file whose sections appear under **Distro** as your own templates. Read, never run. |
 
 ## IPC
 

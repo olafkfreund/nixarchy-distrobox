@@ -194,6 +194,7 @@ Revert the merge. No stored data or setting changes.
 - 5 red: `node tests/run.js` → 2 failed
 - 5: `node tests/run.js` → 141 passed
 - 5: `offscreen view run` → buttons and digits only with no boxes, a digit in the filter stays text, a pick by key and by pointer, typing replaces the suggested name and the home follows
+- 6: `nix flake check` → all checks passed
 
 ## Review triage
 
