@@ -20,8 +20,11 @@ FocusScope {
 
   property var boxes: []
   property string version: ""
+  property string hostHome: ""
   // The user's own templates from the assemble file (#8), after the built-ins.
   property var fileTemplates: []
+  // What is wrong with that file as a whole.
+  property var fileErrors: []
   property color foreground: Commons.Color.foreground
   property string fontFamily: Style.font.family
 
@@ -65,7 +68,7 @@ FocusScope {
 
   readonly property var fields: Model.visibleFields(advanced)
   readonly property var current: fieldIndex >= 0 && fieldIndex < fields.length ? fields[fieldIndex] : null
-  readonly property var check: Model.validateForm(form, boxes, version)
+  readonly property var check: Model.validateForm(form, boxes, version, hostHome)
   readonly property var stoppedNames: Model.stoppedBoxNames(boxes)
   readonly property var imageChoices: Model.imagesMatching(form.image === Model.DEFAULT_IMAGE ? "" : form.image).slice(0, 6)
   readonly property var templateChoices: Model.templateChoices(templateFilter, fileTemplates)
@@ -126,8 +129,7 @@ FocusScope {
     root.templateFilter = ""
     root.templateNotice = ""
     var next = root.fieldIndex + delta
-    // Unshare rows under "everything" are inert while it is on.
-    while (next >= 0 && next < root.fields.length && root.fields[next].underAll && root.form.unshareAll) next += delta
+    while (Model.inertField(root.fields[next], root.form)) next += delta
     root.fieldIndex = Math.max(0, Math.min(root.fields.length - 1, next))
     Qt.callLater(root.focusCurrent)
   }
@@ -136,7 +138,7 @@ FocusScope {
     var f = root.current
     if (!f) return
     if (f.kind === "bool") {
-      if (f.underAll && root.form.unshareAll) return
+      if (Model.inertField(f, root.form)) return
       // Init carries the chosen template's init packages with it.
       if (f.key === "init") root.form = Model.setInit(root.form, !root.form.init)
       else setValue(f.key, !root.form[f.key])
@@ -334,10 +336,11 @@ FocusScope {
 
             readonly property bool isCurrent: index === root.fieldIndex
             readonly property bool takesText: modelData.kind === "text" || modelData.kind === "image"
-            readonly property bool inert: (modelData.underAll === true && root.form.unshareAll === true)
-              || (modelData.key === "image" && root.form.clone !== "")
+            readonly property bool inert: Model.inertField(modelData, root.form)
             readonly property string error: root.showError(modelData.key)
             readonly property string warning: root.check.warnings[modelData.key] || ""
+            readonly property string notice: modelData.kind !== "template" ? ""
+              : root.templateNotice || (root.fileErrors.length > 0 ? "Your templates file: " + root.fileErrors[0] : "")
 
             function takeFocus() { input.forceActiveFocus() }
 
@@ -354,6 +357,7 @@ FocusScope {
             MouseArea {
               anchors.fill: parent
               onClicked: {
+                if (fieldItem.inert) return
                 root.fieldIndex = fieldItem.index
                 root.activate()
                 Qt.callLater(root.focusCurrent)
@@ -508,12 +512,12 @@ FocusScope {
               Text {
                 visible: text !== ""
                 width: parent.width
-                text: fieldItem.modelData.kind === "template" && root.templateNotice !== "" ? root.templateNotice
+                text: fieldItem.notice !== "" ? fieldItem.notice
                   : fieldItem.error !== "" ? fieldItem.error
                   : (fieldItem.warning !== "" ? fieldItem.warning
                   : (fieldItem.isCurrent && !fieldItem.takesText && fieldItem.modelData.hint ? fieldItem.modelData.hint : ""))
                 textFormat: Text.PlainText
-                color: fieldItem.error !== "" || (fieldItem.modelData.kind === "template" && root.templateNotice !== "")
+                color: fieldItem.error !== "" || fieldItem.notice !== ""
                   ? Commons.Color.urgent : root.dim
                 font.family: root.fontFamily
                 font.pixelSize: root.fontRow

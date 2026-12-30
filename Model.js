@@ -967,7 +967,7 @@ function isVolumeList(value) {
 }
 
 function isPackageList(value) {
-  return everyToken(value, function(t) { return /^[A-Za-z0-9_.+:@=-]+$/.test(t) })
+  return everyToken(value, function(t) { return /^[A-Za-z0-9_.+:@=][A-Za-z0-9_.+:@=-]*$/.test(t) })
 }
 
 // Flags for the engine, spliced unquoted into the eval'd command. Only
@@ -1047,6 +1047,12 @@ function emptyForm() {
   }
 }
 
+// A row that is shown but does nothing: neither keys nor the mouse select it.
+function inertField(field, form) {
+  if (!field || !form) return false
+  return (field.underAll === true && form.unshareAll === true) || (field.key === "image" && trim(form.clone) !== "")
+}
+
 var PATH_CHARS = "letters, digits and _ . / + -"
 
 // {ok, errors: {field: text}, warnings: {field: text}}. An error blocks the
@@ -1055,7 +1061,9 @@ var PATH_CHARS = "letters, digits and _ . / + -"
 // distrobox 2.0.0 splits --volume and --additional-flags at commas. It is fixed
 // after that release, and an unknown version is let through: a wrong guess
 // fails with an error and creates nothing.
-function validateForm(form, boxes, version) {
+//
+// With a hostHome, a ~ path is checked again in the form distrobox will see.
+function validateForm(form, boxes, version, hostHome) {
   var f = form || {}
   var errors = {}
   var warnings = {}
@@ -1081,6 +1089,14 @@ function validateForm(form, boxes, version) {
   if (trim(f.platform) && !isPlatform(trim(f.platform))) errors.platform = "Like linux/amd64 or linux/arm64/v8"
   if (trim(f.home) && !isPath(trim(f.home))) errors.home = "An absolute path or ~/path, using " + PATH_CHARS
   if (!isVolumeList(f.volumes)) errors.volumes = "Space-separated host:box[:ro] pairs, paths using " + PATH_CHARS
+  if (hostHome) {
+    var spelled = "~ is " + hostHome + " here; paths can only use " + PATH_CHARS
+    if (!errors.home && trim(f.home) && !isPath(expandHome(trim(f.home), hostHome))) errors.home = spelled
+    if (!errors.volumes && !everyToken(f.volumes, function(t) {
+      var parts = t.split(":")
+      return isPath(expandHome(parts[0], hostHome)) && isPath(expandHome(parts[1], hostHome))
+    })) errors.volumes = spelled
+  }
   if (!isPackageList(f.additionalPackages)) errors.additionalPackages = "Space-separated package names"
   if (!isFlagList(f.additionalFlags)) errors.additionalFlags = "Space-separated --flag or --flag=value, no spaces inside a value"
   if (version === "2.0.0") {
@@ -1100,7 +1116,7 @@ function validateForm(form, boxes, version) {
 
 // The full `distrobox create` argv for a form, or null if validateForm says no.
 function createArgv(form, engine, boxes, hostHome, version) {
-  if (!validateForm(form, boxes, version).ok) return null
+  if (!validateForm(form, boxes, version, hostHome).ok) return null
   var f = form
   var argv = detached(dbx(engine).concat(["distrobox", "create", "--yes", "--name", trim(f.name)]))
   if (trim(f.clone)) argv.push("--clone", trim(f.clone))

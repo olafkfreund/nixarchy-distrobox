@@ -175,6 +175,8 @@ None yet.
 
 - 1 red: `node tests/run.js` → 3 failed: clone template, same name twice, broken include
 - 1: `node tests/run.js` → 121 passed
+- 2 red: `node tests/run.js` → 3 failed: expanded paths, option-like packages, inertField
+- 2: `node tests/run.js` → 124 passed
 
 ## Review triage
 

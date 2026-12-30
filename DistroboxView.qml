@@ -527,7 +527,9 @@ FocusScope {
           height: visible ? implicitHeight : 0
           boxes: DistroboxState.boxes
           version: DistroboxState.version
+          hostHome: DistroboxState.hostHome
           fileTemplates: DistroboxState.userTemplates
+          fileErrors: DistroboxState.templateFileErrors
           foreground: root.foreground
           fontFamily: root.fontFamily
           onSubmitted: function(form) { root.submitForm(form) }
