@@ -18,7 +18,6 @@ files:
   - DistroboxView.qml
   - LogView.qml
   - CreateForm.qml
-  - ShortcutSheet.qml
   - tests/model/*
   - tests/state/*
   - tests/fixtures/*
@@ -55,6 +54,11 @@ directory. With the home field hidden, that would be easy to miss. The form will
 which gives the box its own home under `~/.local/share/distrobox/<name>`. *Blank* stays in the list and still means "share my
 home". Nothing changes for boxes that exist.
 
+**The home follows the name.** Today a template sets the home once: pick a distro first and type the name after, and the home
+stays empty, so the box silently shares yours. The form gets a field `homeAuto` that never reaches the command. Picking a
+built-in template sets it; while it is set, every change of the name sets the home again. Editing Home by hand clears it, also
+when the edit leaves it empty. *Blank* and the user's own templates clear it and keep the home they give.
+
 **Steps (O1).** `Model.streamStep(line)` returns a label or `""`; an unknown line keeps the step that was showing, so new
 wording in a later distrobox loses a step and breaks nothing.
 
@@ -72,25 +76,33 @@ wording in a later distrobox loses a step and breaks nothing.
 - The text is matched, not the version: both versions print these lines, one on stdout and one on stderr.
 - `Model.elapsedText(seconds)` gives `0:42`, `3:05`, `1:02:03`.
 - An upgrade of all boxes adds the place in the queue: `2 of 5 · fedora · Upgrading packages`.
-- `DistroboxState` keeps `streamStep`, `streamStarted` and `streamSeconds`. A one-second timer runs only while a stream runs
-  **and** a surface is open; the time is computed from the clock, so it is right again after a reopen. After the end it holds
-  the final time.
+- `DistroboxState` keeps `streamStep`, `streamStarted` and `streamEnded`, both clock times. `streamEnded` is set once in every
+  way a stream can end: the normal exit, the end of an upgrade-all, and a cancel, also between two boxes. The time shown is
+  the end, or now while it runs, minus the start. A one-second timer updates it only while a stream runs **and** a surface is
+  open, so a job that ends unseen still has the right time.
 
 **The log view.** One view, two faces: the step in large text with the time and the newest output line under it, or the raw
-log as today. `l` switches. It starts on the step; a failure switches to the log; a new job starts on the step again. The
-hint line names `l`. `o`, `K`, Esc and the scroll keys keep their meaning; scroll keys do nothing on the step face. The footer
-of the list shows the step and the time in place of the job's title and "…".
+log as today. `l` switches while the view has focus. `LogView` gets a property `steps`, off by default: only the stream's
+instance sets it, so the second one, which shows the Nix snippet of `p`, stays plain text that scrolls. A new job starts on
+the step. A job that failed shows the log, also when it is opened later with `o`; failed means the result the plugin worked
+out (`streamExit` above 0), not the exit code. A cancelled job stays on the step and says "Cancelled". A failure never takes
+the user out of the form or the list: the footer reports it, as today. The hint line and `Model.SHORTCUTS` name `l`. `o`, `K`,
+Esc and the scroll keys keep their meaning; scroll keys do nothing on the step face. The footer of the list shows the step and
+the time in place of the job's title and "…".
 
 **No boxes (O2).** Under the empty text, one button for each entry of `Model.TEMPLATES`, with the logo from `Model.distroOf`.
-They show only when the list is empty because there are no boxes: not while loading, not when the engine cannot be reached,
-not for a filter and not for hidden stopped boxes. Keys `1` to `4` pick; the digit is drawn on the button. `openForm(id)`
+`Model.offersTemplates(state)` decides, for the buttons and the keys alike: loaded, engine reachable, and no box at all in the
+unfiltered list. A filter without a match or a list with only hidden stopped boxes does not count. Keys `1` to `4` pick; the digit is drawn on the button. `openForm(id)`
 passes the template on, and the form applies it with the existing `applyTemplate`, after setting the name to the template's
 id (`fedora`, `ubuntu`, …). A name that is taken gets no suggestion. The cursor is on Name with the text selected, so typing
 replaces it.
 
 **The short form (O3).** `image`, `pull`, `home`, `additionalPackages`, `init` and `nvidia` become `advanced: true`. The order
-under Advanced stays. "Start from" is renamed "Distro". The line under it comes from `Model.formHint(form)`: the image, then
-"its own home in …" or "shares your home". While the name is still empty it says "its own home". The Init switch keeps
+under Advanced stays, and the Advanced row moves above them. "Start from" is renamed "Distro". The line under it is always
+visible, not only on the current row. It comes from `Model.formHint(form, hostHome)`: the image, or "a copy of NAME" for a
+clone; then "its own home in …", or "shares your home" when the home is empty, `~` or the host's home path. While the name is
+still empty it says "its own home". Create opens Advanced when **any** error is in a hidden field, and lands on the first
+error. The Init switch keeps
 filling a template's init packages. A box from the user's own `boxes.ini` works as before.
 
 Rejected:
@@ -114,26 +126,37 @@ usage guide and the news post say so.
 ## Steps
 
 1. `Model.js`: `streamStep`, `elapsedText`, `progressText`; fixtures `create.{out,err}` and `upgrade.{out,err}` for 2.0.0 from
-   a real run, and for 1.8.2.6 from a VM → verify by `node tests/run.js`: the steps of both captures in order, `apt` lines
-   ignored, unknown lines ignored.
+   a real run, and for 1.8.2.6 from a VM → verify by `node tests/run.js`: each line of both captures gets its step, in order
+   within one channel; `apt` lines and unknown lines are ignored.
    Deps: none
-   Traps: write the failing tests first. Fixtures are real output; remove host paths and ids that name the machine.
-2. `DistroboxState.qml`: the step, the start time and the timer; the step resets at each box of an upgrade-all, the time does
-   not → verify by `tests/state/run.sh`: new scenarios for a create, an upgrade-all and a cancel; the timer is stopped with no
-   surface open.
+   Traps: write the failing tests first. Fixtures are real output; remove host paths and ids that name the machine. The
+   captures say nothing about the order between stdout and stderr. If 1.8 words a line differently, add its wording to the
+   table.
+2. `DistroboxState.qml`: the step, the start and end times, the timer; the step resets at each box of an upgrade-all, the time
+   does not → verify by `tests/state/run.sh`, with fake output sent in a known order: a create; a create that is refused with
+   exit 0; an upgrade-all whose first box fails and last succeeds; a cancel during a box and between two; a job that ends with
+   every surface closed. Each asserts the step, the final time and the result; the timer is stopped with no surface open.
    Deps: 1
    Traps: nothing polls while every surface is closed. `appendLog` also gets the plugin's own `──` lines; they are not steps.
-3. `LogView.qml`, `DistroboxView.qml`, `ShortcutSheet.qml`: the two faces, `l`, the switch on failure, the footer → verify by
-   an offscreen view run at popup and menu size.
+3. `LogView.qml`, `DistroboxView.qml`, `Model.js` (`SHORTCUTS`): the two faces, `l`, the failure rule, the footer → verify by
+   an offscreen view run at popup and menu size: `l` both ways; a failure while the view is open, and one opened later with
+   `o`; a failure while the form is being filled leaves the form alone; the next job starts on the step; `p` during a job shows
+   the snippet, it scrolls, and `o` still finds the job.
    Deps: 2
-   Traps: `open()` never touches the stream or the log. Colours only from tokens. Read shifted keys from `event.text`.
-4. `Model.js`, `CreateForm.qml`: the short form, the start on Fedora, "Distro", the hint line → verify by
-   `node tests/run.js` and the offscreen view run: three rows, a bad volume opens Advanced and lands on it.
+   Traps: `open()` never touches the stream or the log. Colours only from tokens. `l` means "right" in the list, so it belongs
+   to the focused `LogView` only.
+4. `Model.js`, `CreateForm.qml`: `homeAuto`, the short form, the start on Fedora, "Distro", the line under it → verify by
+   `node tests/run.js` and the offscreen view run. Three rows. The `--home` of the command that is run: after typing the name
+   last, after replacing a suggested name, after editing Home and then renaming, after clearing Home and then renaming, with
+   *Blank*, and with a template from `boxes.ini`. The line under Distro for a clone, an empty home and the host's home, with
+   the cursor on Name. An invalid Home together with a missing Name opens Advanced and lands on Name.
    Deps: none
-   Traps: `validateForm` does not change. The template's home follows the name while the user has not edited it.
-5. `DistroboxView.qml`: the four buttons and keys `1` to `4` → verify by the offscreen view run.
+   Traps: `validateForm` does not change, and `homeAuto` never reaches it or the command.
+5. `Model.js`, `DistroboxView.qml`: `offersTemplates`, the four buttons and keys `1` to `4` → verify by `node tests/run.js` for
+   loading, unreachable, filtered, stopped-only and empty, and by the offscreen view run: buttons and digits work only when
+   empty; a digit in the filter stays text; a pick by key and one by pointer; typing replaces the suggested name.
    Deps: 4
-   Traps: digits typed in the filter stay text. Each button needs a tooltip and a visible label, not the logo alone.
+   Traps: each button needs a tooltip and a visible label, not the logo alone. The existing focus helper does not select text.
 6. `docs/usage.md`, `README.md`, `docs/index.md`: the new flow, the keys, the changed start → verify by `nix flake check`.
    Deps: 1 to 5
    Traps: pictures are retaken in the showcase task, not here.
@@ -155,3 +178,12 @@ None yet.
 ## Evidence
 
 ## Review triage
+
+- codex-plan r1: 7 findings
+- codex-plan r1 F1 [blocker] the home does not follow a name typed later, so the box can share the host's home => fixed (plan/2026-12-30-44-easier-first-box.md)
+- codex-plan r1 F2 [blocker] the second log view shows the Nix snippet and would open on the step => fixed (plan/2026-12-30-44-easier-first-box.md)
+- codex-plan r1 F3 [blocker] failure, cancel and reopen are not defined or checked => fixed (plan/2026-12-30-44-easier-first-box.md)
+- codex-plan r1 F4 the line under Distro is wrong for a clone and for an explicit shared home => fixed (plan/2026-12-30-44-easier-first-box.md)
+- codex-plan r1 F5 a hidden error behind an earlier visible one leaves Advanced closed => fixed (plan/2026-12-30-44-easier-first-box.md)
+- codex-plan r1 F6 the captures cannot prove an order across two channels => fixed (plan/2026-12-30-44-easier-first-box.md)
+- codex-plan r1 F7 the empty state and the text selection need negative checks => fixed (plan/2026-12-30-44-easier-first-box.md)
