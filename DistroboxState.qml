@@ -69,13 +69,19 @@ Singleton {
   property string pendingVerb: ""
   // Follow-up commands of a multi-step action (restart = stop, then start).
   property var queue: []
+  readonly property bool processRunning: actionProcess.running || streamProcess.running
   readonly property bool mutating: actionProcess.running || streaming || queue.length > 0
 
-  // Set by cancel(), consumed by the very next exit handler. SIGTERM gives a
-  // non-zero code, so without this a deliberate cancel would report itself as
-  // "failed (exit 15)". It cannot wedge anything: the lock stays derived, and
-  // whichever exit runs next clears this whether it set it or not.
+  // Set by cancel() while the command it stopped is still exiting. SIGTERM
+  // gives a non-zero code, so without this a deliberate cancel would report
+  // itself as "failed (exit 15)". The exit clears it, and so does starting
+  // anything: left set, it would hide the next failure.
   property bool cancelling: false
+
+  // Goes up when an operation starts or is cancelled. The next step of a
+  // restart or an upgrade-all waits one tick; it runs only if this has not
+  // moved meanwhile, so a cancel between two steps ends the operation.
+  property int opId: 0
 
   // --------------------------------------------------------------- stream
 
@@ -199,22 +205,34 @@ Singleton {
     var target = Model.cancelTarget(root.mutating, root.streaming, root.streamTitle,
                                     root.pendingVerb, root.pendingName)
     if (!target) return false
+    if (root.cancelling) return true
+    root.opId += 1
     root.cancelling = true
     root.queue = []
     root.streamQueue = []
     root.streamAll = false
+    root.lastError = target.label + " cancelled"
+    if (target.process === "stream") root.appendLog("── cancelled")
+    // Asked of the processes, not of `processRunning`: Quickshell announces a
+    // start one event-loop turn late, so the binding can miss a new command.
+    if (!actionProcess.running && !streamProcess.running) {
+      // Between two steps: no exit is coming to finish this.
+      root.cancelling = false
+      root.pendingVerb = ""
+      root.pendingName = ""
+      if (root.active || root.background) root.refresh()
+      return true
+    }
     // The group first, then the process itself. `running = false` SIGTERMs
     // only what we spawned, which is the head of a bash chain; the group
     // signal is what reaches the engine at the end of it.
     if (target.process === "stream") {
-      root.appendLog("── cancelled")
       root.killGroup(streamProcess)
       streamProcess.running = false
     } else {
       root.killGroup(actionProcess)
       actionProcess.running = false
     }
-    root.lastError = target.label + " cancelled"
     return true
   }
 
@@ -248,6 +266,8 @@ Singleton {
     if (!argvs || argvs.length === 0 || !argvs[0]) return false
     for (var i = 0; i < argvs.length; i++) if (!argvs[i]) return false
     root.lastError = ""
+    root.opId += 1
+    root.cancelling = false
     root.pendingVerb = verb
     root.pendingName = name || ""
     root.queue = argvs.slice(1)
@@ -277,6 +297,8 @@ Singleton {
     if (root.mutating) { root.lastError = root.busyText(); return false }
     if (!argv) return false
     root.lastError = ""
+    root.opId += 1
+    root.cancelling = false
     root.streamTitle = title
     root.streamName = name || ""
     root.streamExit = -1
@@ -313,7 +335,9 @@ Singleton {
     root.streamResults = results
     root.appendLog("── " + root.streamName + ": exit " + code)
     if (root.streamQueue.length > 0) {
+      var op = root.opId
       Qt.callLater(function() {
+        if (op !== root.opId) return
         var next = root.streamQueue[0]
         root.streamName = next.name
         root.appendLog("── " + next.name)
@@ -437,7 +461,9 @@ Singleton {
         // Started on the next tick, not from inside this process's own exit.
         // The queue is only consumed in the same synchronous step that starts
         // the next command, so `mutating` never drops between the two.
+        var op = root.opId
         Qt.callLater(function() {
+          if (op !== root.opId) return
           var next = root.queue[0]
           root.queue = root.queue.slice(1)
           root.launch(actionProcess, next)

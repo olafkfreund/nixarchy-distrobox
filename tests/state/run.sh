@@ -13,7 +13,7 @@ trap 'rm -rf "$work"' EXIT
 
 scenarios=("$@")
 if [ ${#scenarios[@]} -eq 0 ]; then
-  scenarios=(basic engine-switch stale-homes)
+  scenarios=(basic engine-switch stale-homes gap-upgrade gap-restart cancel-at-start)
 fi
 
 mkdir -p "$work/config" "$work/run"
@@ -50,6 +50,7 @@ for scenario in "${scenarios[@]}"; do
     ran "distrobox stop --yes a" 1
     never '^distrobox enter --name a '
     ;;
+  cancel-at-start) never '^distrobox upgrade z' ;;
   stubborn)
     child=$(sed -n 's/^child //p' "$FAKE_LOG")
     if [ -z "$child" ]; then problem "the stubborn command never ran"

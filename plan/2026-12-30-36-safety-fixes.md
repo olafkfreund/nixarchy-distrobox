@@ -215,6 +215,9 @@ Revert the PR. Nothing is stored on disk and no box is changed by it.
   turns false, not through `Qt.callLater`. Quickshell reports the exit before
   `running` drops, so the plugin's callback is already queued by then and a
   queued cancel came after it.
+- Step 3: `cancel()` asks the two processes whether they run, not
+  `processRunning`: Quickshell announces a start one event-loop turn late.
+  An extra scenario, cancel-at-start, covers it.
 
 ## Evidence
 
@@ -225,6 +228,8 @@ tests watch added.
 - 1: `nix flake check` → all checks passed
 - 2 red: `tests/state/run.sh engine-switch stale-homes` → both FAIL; docker showed pod-only and shared
 - 2: `tests/state/run.sh engine-switch stale-homes` → both pass, three runs in a row
+- 3 red: `tests/state/run.sh gap-upgrade gap-restart` → both FAIL; TypeError in the next step, still busy after the cancel
+- 3: `tests/state/run.sh gap-upgrade gap-restart cancel-at-start` → all pass, three runs in a row
 
 ## Review triage
 

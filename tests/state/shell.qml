@@ -36,7 +36,9 @@ ShellRoot {
     after(20, function() { until(what, ms - 20, cond, next) })
   }
 
-  function idle() { return !DistroboxState.mutating }
+  // Not `mutating` alone: Quickshell announces a start one event-loop turn late,
+  // so right after a start it still says false.
+  function idle() { return !DistroboxState.mutating && !DistroboxState.pendingVerb && !DistroboxState.streamAll }
   function listed(next) {
     DistroboxState.settings = { containerManager: "podman" }
     DistroboxState.refresh()
@@ -133,6 +135,15 @@ ShellRoot {
             finish(DistroboxState.lastError === "starting failed (exit 3)" ? "" : "failure hidden: " + DistroboxState.lastError)
           })
         })
+      })
+    },
+
+    // A cancel in the same turn as the next box's start must stop that box.
+    "cancel-at-start": function() {
+      listed(function() {
+        DistroboxState.upgrade(null)
+        DistroboxState.cancel()
+        after(500, function() { finish(idle() && !DistroboxState.cancelling ? "" : "still busy: " + DistroboxState.statusJson()) })
       })
     },
 
