@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 38
 tiers:
   1: "standard — template rules in Model.js with Node tests"
