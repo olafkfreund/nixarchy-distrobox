@@ -1,0 +1,104 @@
+---
+status: draft
+issue: 48
+tiers:
+  1: "standard — one shared command prefix, with Node and state tests that fail first"
+  2: "light — documentation"
+reviewers:
+  - "codex (plan) — step 1 changes every distrobox command"
+  - "codex (diff) — did not write the code"
+files:
+  - plan/2026-12-30-48-notify-socket.md
+  - Model.js
+  - tests/model/*
+  - tests/state/*
+  - AGENTS.md
+  - README.md
+  - docs/usage.md
+dependencies: []
+---
+
+# Plan: a box must not become the desktop's main process
+
+One plan instead of the three artifacts `AGENTS.md` asks for: no step is heavy. The owner chose this form for #38 and
+#43; approving this plan accepts it for #48 too.
+
+## Why
+
+A box started from the plugin inherits `NOTIFY_SOCKET` from the desktop's service. podman's `conmon` then announces
+itself as that service's main process, and when the box stops, the whole desktop session ends. It happened on p620 on
+2026-12-30 at 19:45:20, and it was reproduced in a VM. The cause in the desktop itself is olafkfreund/nixarchy#2474.
+
+`AGENTS.md` also tells agents only how to work on the plugin, not how to install, configure and use it for somebody.
+
+## Proposed outcome
+
+- **O1.** No distrobox command from the plugin passes `NOTIFY_SOCKET` on.
+- **O2.** Deleting a box started from the plugin leaves the desktop's service running with the same main process.
+- **O3.** `AGENTS.md` tells an agent how to install, configure, use and check the plugin for a user.
+
+## Design
+
+- `Model.dbx` starts with `env -u NOTIFY_SOCKET`. Every distrobox command goes through it: version, enter, start, stop,
+  delete, upgrade and create. `env -u` works whether or not the variable is set.
+- The direct engine calls (`ps`, `inspect`) start no container and stay as they are.
+- `AGENTS.md` gets one section, "Installing, configuring and using it", near the top. It holds the commands an agent
+  needs and links to `README.md` and `docs/usage.md` for the rest, so the settings table is not kept twice. It says what
+  an agent must ask first: a delete is final and has no command in the plugin, and a stop ends what runs in the box.
+
+Rejected: clearing the variable once for the whole shell (Quickshell cannot unset its own environment, and other plugins
+would still need nixarchy#2474); `podman --sdnotify=ignore` (distrobox gives no way to pass it on `start`).
+
+Risks: a box already started by the old version keeps its hold on the session until the next login. The release note in
+the PR says to check the main process first.
+
+## Done when
+
+| Outcome | Proven by | When |
+|---|---|---|
+| O1 the variable is gone | `node tests/run.js` for every command builder; `tests/state/run.sh basic` with `NOTIFY_SOCKET` set, where the fake distrobox logs it if it sees it | pre-merge |
+| O2 the session survives | a VM with a stand-in unit (`Type=notify`, `NotifyAccess=all`, `KillMode=mixed`): start a box with the exact argv `Model.startArgv` builds, delete it with `Model.removeArgv`; the old argv ends the unit, the new one does not | pre-merge |
+| O3 the guide for agents | each command in the new section is run or found in the source | pre-merge |
+
+## Steps
+
+1. `Model.js` `dbx()`: `["env", "-u", "NOTIFY_SOCKET", …]`, with the reason in a comment. `tests/model/`: the expected
+   prefix in `commands.test.js` and `form.test.js`. `tests/state/`: `run.sh` exports a `NOTIFY_SOCKET` that leads
+   nowhere, `bin/distrobox` logs `LEAK NOTIFY_SOCKET` when it sees one, and every scenario fails on that line → verify by
+   `node tests/run.js` and `tests/state/run.sh`, red first, then the VM run
+   Deps: none
+   Traps: argv arrays only; `env` options come before the assignments; `omarchy-launch-tui` gets the prefix after its own
+   arguments
+   Skills: none
+2. `AGENTS.md`: the new section, and `-u NOTIFY_SOCKET` with its reason in the rule about the command prefix.
+   `docs/usage.md`: a Troubleshooting entry, "The desktop session ended when a box stopped", with the check command.
+   `README.md`: the prefix in the `containerManager` row → verify by `nix flake check` and by running the commands that
+   change nothing
+   Deps: 1
+   Traps: the names of other package managers are refused by the flake check, even in text; `CLAUDE.md` imports
+   `AGENTS.md`, so the section stays short
+   Skills: none
+
+## Post-merge
+
+1. Update the pinned plugin in the NixOS config and deploy it to p620 and razer, through that repository's own issue and
+   plan. The owner agreed on 2026-12-30 to release this fix without waiting for #43 and #44.
+2. On p620, with the owner's OK: start a box from the plugin and check that the main process is still `start-hyprland`,
+   before anything stops that box.
+
+## Tests
+
+`node tests/run.js`; `tests/state/run.sh`; `nix flake check`; `nix flake check --all-systems --no-build`; `nix build` and
+`omarchy plugin validate` on the result; the VM run.
+
+## Rollback
+
+Revert the merge commit. Nothing is stored.
+
+## Deviations
+
+None yet.
+
+## Evidence
+
+## Review triage
