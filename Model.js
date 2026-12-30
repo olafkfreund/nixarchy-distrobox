@@ -182,7 +182,7 @@ function deleteRefusal(text) {
 // pads its setup lines and ends them with [ OK ]; apt's "Setting up libc6
 // (2.41-1) ..." is not one of them.
 function streamStep(line) {
-  var text = trim(line)
+  var text = trim(line).replace(/^distrobox: /, "")
   if (/^Trying to pull /.test(text) || /^\S+: Pulling from /.test(text)) return "Downloading the image"
   if (/^Creating '.*' using image /.test(text)) return "Creating the box"
   if (/^Upgrading [A-Za-z0-9_.-]+\.\.\.$/.test(text) || /^Container Setup Complete!$/.test(text)) return "Upgrading packages"
@@ -1431,10 +1431,21 @@ function plainForm(form) {
   return next
 }
 
+// The directory a path names: "." and ".." resolved, no double or last slash.
+function plainPath(path) {
+  var out = []
+  String(path).split("/").forEach(function(part) {
+    if (part === "..") out.pop()
+    else if (part && part !== ".") out.push(part)
+  })
+  return "/" + out.join("/")
+}
+
 // The line under Distro: what the box is made from, and whose home it gets.
 function formHint(form, hostHome) {
   var from = trim(form.clone) ? "a copy of " + trim(form.clone) : trim(form.image) || "no image"
-  var home = homeLabel(expandHome(trim(form.home), hostHome).replace(/\/+$/, ""), hostHome)
+  var typed = expandHome(trim(form.home), hostHome)
+  var home = homeLabel(typed.charAt(0) === "/" ? plainPath(typed) : typed, hostHome)
   if (home && home !== "~") return join([from, "its own home in " + home])
   return join([from, form.homeAuto ? "its own home" : "shares your home"])
 }

@@ -14,16 +14,20 @@ for (const version of ["1.8.2.6", "2.0.0"]) {
     const setup = ["Starting the box", "Setting up the box", "Upgrading packages"]
     const err = inOrder(lines(version, "upgrade.err"))
     eq(err.slice(-3), setup)
-    eq(inOrder(lines(version, "upgrade.out")).concat(err)[0], "Upgrading packages")
+    // 1.8 announces the upgrade on stderr, 2.0 on stdout.
+    const out = inOrder(lines(version, "upgrade.out"))
+    eq((version === "2.0.0" ? out : err)[0], "Upgrading packages")
+    eq(out[out.length - 1], "Setting up the box")
   })
 }
 
 test("streamStep ignores what is not a step", () => {
   for (const line of ["Setting up libc6:amd64 (2.41-1) ...", "Setting up tzdata (2026a) ...   ", "Setting up foo...bar",
-    "── fedora", "$ create dev from x", "Starting container", "distrobox: Installing basic packages...",
+    "── fedora", "$ create dev from x", "Starting container", 
     "Upgrading critical system libraries and apk-tools:", "Upgrading foo (1.2 -> 1.3)...", "", null]) {
     eq([line, Model.streamStep(line)], [line, ""])
   }
+  eq(Model.streamStep("distrobox: Installing basic packages..."), "Setting up the box")
   eq(Model.streamStep("latest: Pulling from library/alpine"), "Downloading the image")
   eq(Model.streamStep("Starting container...                   \t"), "Starting the box")
 })

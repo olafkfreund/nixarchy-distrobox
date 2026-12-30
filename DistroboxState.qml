@@ -123,12 +123,13 @@ Singleton {
   // somebody looks; the time comes from the two ends, so it is right anyway.
   property string streamStep: ""
   property int streamTotal: 1
+  property int streamIndex: 0
   property double streamStarted: 0
   property double streamEnded: 0
   property double streamNow: 0
   readonly property int streamSeconds: Math.max(0, Math.floor(((streamEnded || streamNow) - streamStarted) / 1000))
   readonly property string streamProgress: Model.progressText({
-    step: streamStep, name: streamName, total: streamTotal, done: streamTotal - 1 - streamQueue.length
+    step: streamStep, name: streamName, total: streamTotal, done: streamIndex
   })
 
   Timer {
@@ -408,6 +409,7 @@ Singleton {
     root.streamCancelled = false
     root.streamStep = ""
     root.streamTotal = 1
+    root.streamIndex = 0
     root.streamResults = []
     root.streamStarted = root.streamNow = Date.now()
     root.streamEnded = 0
@@ -455,6 +457,7 @@ Singleton {
         if (op !== root.opId) return
         var next = root.streamQueue[0]
         root.streamName = next.name
+        root.streamIndex += 1
         root.streamStep = ""
         root.appendLog("── " + next.name)
         root.streamGone = false

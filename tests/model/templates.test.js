@@ -125,9 +125,11 @@ test("formHint says which image and whose home", () => {
   eq(hint(edits(fedora, ["name", "bad name"])), image + " · its own home")
   eq(hint(edits(fedora, ["name", "dev"])), image + " · its own home in ~/.local/share/distrobox/dev")
   eq(hint(edits(fedora, ["home", "/home/user/x"])), image + " · its own home in ~/x")
-  for (const home of ["", " ", "~", "~/", "/home/user", "/home/user/"]) {
+  for (const home of ["", " ", "~", "~/", "/home/user", "/home/user/", "~/.", "~/./", "/home/user/../user", "//home//user", "~/a/.."]) {
     eq(hint(edits(fedora, ["home", home])), image + " · shares your home", JSON.stringify(home))
   }
+  eq(hint(edits(fedora, ["home", "/"])), image + " · its own home in /")
+  eq(hint(edits(fedora, ["home", "~/a/../b/"])), image + " · its own home in ~/b")
   eq(hint(form({ clone: "base", home: "" })), "a copy of base · shares your home")
   eq(hint(form({ image: "" })), "no image · shares your home")
 })

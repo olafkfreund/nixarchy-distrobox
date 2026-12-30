@@ -89,7 +89,8 @@ ShellRoot {
     if (s.streamExit !== exit) return "exit " + s.streamExit
     if (s.streamCancelled !== cancelled) return "cancelled " + s.streamCancelled
     if (!(s.streamEnded >= s.streamStarted && s.streamStarted > 0)) return "times " + s.streamStarted + " " + s.streamEnded
-    if (s.streamSeconds !== seconds) return "seconds " + s.streamSeconds
+    // At least: a loaded machine may take longer than the fake's sleeps.
+    if (s.streamSeconds < seconds || s.streamSeconds !== Math.floor((s.streamEnded - s.streamStarted) / 1000)) return "seconds " + s.streamSeconds
     return ""
   }
   // A create waits for the version; ask until it is taken.
@@ -220,6 +221,17 @@ ShellRoot {
             DistroboxState.cancel()
             until("the cancel", 2000, idle, function() { finish(ended(-1, true, 1)) })
           })
+        })
+      })
+    },
+    // The first of three, cancelled: it stays the first while it is stopping.
+    "steps-cancel-all": function() {
+      listed(function() {
+        DistroboxState.acquire("test")
+        DistroboxState.upgrade(null)
+        after(500, function() {
+          DistroboxState.cancel()
+          until("the cancel", 2000, idle, function() { finish(ended(-1, true, 0) || sawSteps(["1 of 3 · slow · Starting…"])) })
         })
       })
     },

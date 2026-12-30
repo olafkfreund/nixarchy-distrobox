@@ -28,6 +28,7 @@ FocusScope {
   readonly property bool showLines: !steps || raw
 
   onStartedChanged: root.raw = false
+  onCancelledChanged: if (root.cancelled) root.raw = false
   onExitCodeChanged: if (root.exitCode > 0) root.raw = true
   // A surface opened after the job failed has seen no change.
   Component.onCompleted: root.raw = root.exitCode > 0
@@ -74,7 +75,11 @@ FocusScope {
 
   // Every append, even once the 400-line cap keeps the height constant.
   onLinesChanged: if (root.follow) Qt.callLater(function() { logList.positionViewAtEnd() })
-  onVisibleChanged: if (visible) toEnd()
+  onVisibleChanged: {
+    if (!visible) return
+    if (root.exitCode > 0) root.raw = true
+    toEnd()
+  }
   onRawChanged: Qt.callLater(root.toEnd)
 
   Keys.onPressed: function(event) {

@@ -17,7 +17,7 @@ if [ ${#scenarios[@]} -eq 0 ]; then
     stubborn kill-fails no-late-kill delete-same delete-replaced delete-no-id delete-engine-changed
     version-1 version-2 delete-refused create-taken-1 create-taken-2
     gone-start gone-restart gone-upgrade gone-upgrade-all comma-early comma-unknown
-    steps-create steps-refused steps-all steps-cancel steps-gap steps-closed)
+    steps-create steps-refused steps-all steps-cancel steps-cancel-all steps-gap steps-closed)
 fi
 
 mkdir -p "$work/config" "$work/run"
