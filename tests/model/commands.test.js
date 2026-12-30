@@ -141,6 +141,10 @@ test("actionsFor offers start or stop by state and locks mutations", () => {
   ok(!Model.allowsVerb(down, "start", { mutating: true }))
   ok(!Model.allowsVerb(down, "stop", {}))
   eq(Model.actionsFor(null, {}), [])
+  eq(Model.actionsFor(up, {}).filter(a => a.apart).map(a => a.verb), ["remove"])
+  const failed = Model.rowsFor([box({ State: "exited", Status: "Exited (1) now" })])[0]
+  eq(Model.actionsFor(failed, {})[1].tooltip, "Try again  (s)")
+  eq(Model.actionsFor(down, {})[1].tooltip, "Start  (s)")
 })
 
 test("removeMessage says the home directory is kept", () => {

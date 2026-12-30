@@ -75,12 +75,22 @@ Middle-click refreshes.
 
 The popup lists your boxes, running ones first. Each row shows:
 - a state dot: filled when running, hollow when stopped, red when failed;
+- the distro's logo, or a plain box when the plugin does not know the image;
 - the name;
-- the image and home directory (`~` means the box shares your home);
-- the status for a box that is not running.
+- the distro and its version, such as *Ubuntu 24.04*, or the image reference when
+  the plugin does not know it;
+- the home directory, when it is neither your own home nor the usual
+  `~/.local/share/distrobox/<name>`;
+- the status for a box that is not running. *Stopped with an error (1)* gives the
+  exit code.
 
-Buttons on the right of each row do the same as the keys: enter, start or
-stop, restart, upgrade and delete.
+The selected row, under the pointer or the keyboard cursor, shows its home
+directory and image instead (`~` means the box shares your home), and its
+buttons: enter, start or stop, restart, upgrade and, set apart, delete. They do the
+same as the keys. When a long home or image is cut short, the tooltip has both in
+full; without a mouse, `x` asks with the full home and `p` shows the full image.
+A failed box always shows its buttons, and its start button says
+**Try again**.
 
 ## The full-screen menu
 
@@ -116,7 +126,7 @@ Closing a surface never stops a job.
 
 ### Create a box
 
-1. Press `c`. The form opens with the cursor on **Name**.
+1. Press `c`, or click **New box**. The form opens with the cursor on **Name**.
 2. Type a name, then Tab to **Start from** to begin from a template, or skip
    it. Press ↓ for the list, type to filter it, and Enter to pick. A
    template fills the image, a home under `~/.local/share/distrobox/<name>`,
@@ -142,7 +152,7 @@ Closing a surface never stops a job.
    - init and pre-init hooks;
    - platform;
    - the `--unshare-*` switches and `--no-entry`.
-6. Press Enter. If something is wrong, the field says what, and nothing runs.
+6. Press Enter, or click **Create**. If something is wrong, the field says what, and nothing runs.
    Otherwise the log opens and shows the image pull and the create as they
    happen.
 

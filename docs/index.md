@@ -54,7 +54,8 @@ accent colour when something does, and red when a box has failed.
 </figure>
 
 **One list** shows every box, running first:
-- each box's image and home directory (`~` when it shares yours);
+- each box's distro, with its logo, and its home directory when it is an unusual
+  one; the selected row shows the image and home;
 - the state: running, stopped, created but never started, or failed with its exit
   code.
 

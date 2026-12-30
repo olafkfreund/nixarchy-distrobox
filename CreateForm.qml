@@ -308,7 +308,7 @@ FocusScope {
       id: flick
       width: parent.width
       height: Math.min(fieldsColumn.implicitHeight,
-        Math.max(0, root.maxHeight - heading.implicitHeight - hint.implicitHeight - formColumn.spacing * 2))
+        Math.max(0, root.maxHeight - heading.implicitHeight - footer.height - formColumn.spacing * 2))
       contentHeight: fieldsColumn.implicitHeight
       clip: true
       boundsBehavior: Flickable.StopAtBounds
@@ -531,26 +531,48 @@ FocusScope {
       }
     }
 
-    Text {
-      id: hint
+    Item {
+      id: footer
       width: parent.width
-      horizontalAlignment: Text.AlignRight
-      text: {
-        var f = root.current
-        var move = "tab/↓ next   "
-        if (!f) return ""
-        if (f.kind === "image") return (root.imageIndex >= 0 ? "enter pick   " : "↓ list   ") + "tab next   esc cancel"
-        if (f.kind === "template") return (root.templateIndex >= 0 ? "enter pick   " : "↓ list   ") + "type to filter   tab next   esc cancel"
-        if (f.kind === "bool") return move + "space toggle   enter create   esc cancel"
-        if (f.kind === "section") return move + "space " + (root.advanced ? "hide" : "show") + "   esc cancel"
-        if (f.kind === "clone") return move + "space next box   enter create   esc cancel"
-        return move + "enter create   esc cancel"
+      height: Math.max(hint.implicitHeight, createButton.implicitHeight)
+
+      Text {
+        id: hint
+        anchors.left: parent.left
+        anchors.right: createButton.left
+        anchors.rightMargin: Style.spacing.lg
+        anchors.verticalCenter: parent.verticalCenter
+        horizontalAlignment: Text.AlignRight
+        elide: Text.ElideRight
+        text: {
+          var f = root.current
+          var move = "tab/↓ next   "
+          if (!f) return ""
+          if (f.kind === "image") return (root.imageIndex >= 0 ? "enter pick   " : "↓ list   ") + "tab next   esc cancel"
+          if (f.kind === "template") return (root.templateIndex >= 0 ? "enter pick   " : "↓ list   ") + "type to filter   tab next   esc cancel"
+          if (f.kind === "bool") return move + "space toggle   enter create   esc cancel"
+          if (f.kind === "section") return move + "space " + (root.advanced ? "hide" : "show") + "   esc cancel"
+          if (f.kind === "clone") return move + "space next box   enter create   esc cancel"
+          return move + "enter create   esc cancel"
+        }
+        textFormat: Text.PlainText
+        color: root.foreground
+        opacity: 0.65
+        font.family: root.fontFamily
+        font.pixelSize: root.fontRow
       }
-      textFormat: Text.PlainText
-      color: root.foreground
-      opacity: 0.65
-      font.family: root.fontFamily
-      font.pixelSize: root.fontRow
+
+      Button {
+        id: createButton
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        text: "Create"
+        bordered: true
+        foreground: root.foreground
+        fontFamily: root.fontFamily
+        fontSize: root.fontRow
+        onClicked: root.submit()
+      }
     }
   }
 }

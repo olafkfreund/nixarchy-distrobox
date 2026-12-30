@@ -32,12 +32,48 @@ test("filterBoxes matches name or image, case-insensitively", () => {
 test("rowsFor builds keyed rows with subtitle and status", () => {
   const rows = Model.rowsFor([stopped("arch", 2), running("fedora")])
   eq(rows.map(r => r.key), ["fedora", "arch"])
-  eq(rows[0].subtitle, "fedora-toolbox:latest")
-  eq(rows[1].status, "Exited (2)")
+  eq(rows[0].subtitle, "Fedora")
+  eq(rows[1].status, "Stopped with an error (2)")
   eq(rows[1].failing, true)
   eq(Model.rowsFor([stopped("a", 143)])[0].status, "Stopped")
   eq(Model.rowsFor([stopped("a", 0)])[0].status, "Stopped")
   eq(Model.rowsFor([box({ Names: "c", ID: "c0", State: "created", Status: "Created" })])[0].status, "Created")
+})
+
+test("distroOf names the distro from the image alone", () => {
+  const label = (image) => Model.distroOf(image).label
+  const want = ["Fedora", "Fedora", "Ubuntu 24.04", "Ubuntu 22.04", "Ubuntu 24.04", "Debian 12", "Debian 12", "Arch",
+    "Alpine", "openSUSE Tumbleweed", "Rocky Linux 9", "AlmaLinux 9", "CentOS Stream 9"]
+  eq(Model.IMAGES.map(i => label(i.value)), want)
+  ok(Model.IMAGES.every(i => Model.distroOf(i.value).glyph !== Model.Glyph.box))
+  eq(label("docker.io/library/debian:trixie-slim"), "Debian trixie-slim")
+  eq(label("quay.io/centos/centos:stream10"), "CentOS Stream 10")
+  eq(label("registry.opensuse.org/opensuse/leap:15.6"), "openSUSE Leap 15.6")
+  eq(label("docker.io/library/ubuntu"), "Ubuntu")
+  eq(["gentoo-toolbox:latest", "opensuse:latest", "void-toolbox:latest"].map(i => label("registry.example/" + i)),
+    ["Gentoo", "openSUSE", "Void"])
+  eq(label("localhost:5000/ubuntu"), "Ubuntu")
+  eq(label("docker.io/library/ubuntu@sha256:" + "a".repeat(64)), "Ubuntu")
+  eq(label("docker.io/library/ubuntu:24.04@sha256:" + "a".repeat(64)), "Ubuntu 24.04")
+})
+
+test("distroOf keeps the reference of an image it does not know", () => {
+  for (const image of ["ghcr.io/me/ubuntu-dev:1.0", "docker.io/library/postgres:17-alpine", "localhost/t1:latest",
+    "ghcr.io/me/constructor:1", "ghcr.io/me/__proto__", "ghcr.io/me/leap:1", "sha256:" + "a".repeat(64), ""]) {
+    eq(Model.distroOf(image), { label: Model.shortImage(image), glyph: Model.Glyph.box })
+  }
+})
+
+test("a row shows an unusual home only; its detail has every home", () => {
+  const row = (home) => Model.rowsFor([Model.normalizeBox({ ID: "f0", Names: "dev", State: "running", Status: "Up",
+    Image: "docker.io/library/ubuntu:24.04" }, home ? { f0: home } : {}, "/home/user")])[0]
+  const image = " · library/ubuntu:24.04"
+  eq([row("/home/user").subtitle, row("/home/user").detail], ["Ubuntu 24.04", "~" + image])
+  const usual = "/home/user/.local/share/distrobox/dev"
+  eq([row(usual).subtitle, row(usual).detail], ["Ubuntu 24.04", "~/.local/share/distrobox/dev" + image])
+  eq(row("/home/user/.local/share/distrobox/other").subtitle, "Ubuntu 24.04 · ~/.local/share/distrobox/other")
+  eq(row("/srv/dev").subtitle, "Ubuntu 24.04 · /srv/dev")
+  eq([row("").subtitle, row("").detail], ["Ubuntu 24.04", "home unknown" + image])
 })
 
 test("rowRecord types every field", () => {
@@ -45,7 +81,7 @@ test("rowRecord types every field", () => {
   eq(rec.up, false)
   eq(rec.failing, false)
   eq(rec.subtitle, "")
-  eq(Object.keys(rec).sort(), ["failing", "home", "id", "image", "key", "name", "status", "subtitle", "up"])
+  eq(Object.keys(rec).sort(), ["detail", "failing", "glyph", "home", "id", "image", "key", "name", "status", "subtitle", "up"])
 })
 
 test("clampCursor keeps the cursor inside the list", () => {

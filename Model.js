@@ -264,6 +264,45 @@ function shortImage(image) {
   return value
 }
 
+// Distros by the last part of the image name, without "-toolbox"; the ones
+// whose last part says nothing on its own, by the last two.
+var DISTROS = {
+  "alpine": ["Alpine", 0xF300],
+  "arch": ["Arch", 0xF303],
+  "archlinux": ["Arch", 0xF303],
+  "centos": ["CentOS", 0xF304],
+  "debian": ["Debian", 0xF306],
+  "fedora": ["Fedora", 0xF30A],
+  "gentoo": ["Gentoo", 0xF30D],
+  "gentoo/stage3": ["Gentoo", 0xF30D],
+  "opensuse": ["openSUSE", 0xF314],
+  "opensuse/distrobox": ["openSUSE Tumbleweed", 0xF314],
+  "opensuse/tumbleweed": ["openSUSE Tumbleweed", 0xF314],
+  "opensuse/leap": ["openSUSE Leap", 0xF314],
+  "ubuntu": ["Ubuntu", 0xF31B],
+  "almalinux": ["AlmaLinux", 0xF31D],
+  "kali-rolling": ["Kali Linux", 0xF327],
+  "rockylinux": ["Rocky Linux", 0xF32B],
+  "void": ["Void", 0xF32E],
+  "void-glibc-full": ["Void", 0xF32E],
+  "void-musl-full": ["Void", 0xF32E]
+}
+
+// {label, glyph}. An exact name or nothing: "ubuntu-dev:1.0" is somebody's own
+// image, not Ubuntu 1.0, so it keeps its reference and the plain box glyph.
+function distroOf(image) {
+  var reference = shortImage(image)
+  var parts = reference.replace(/@.*$/, "").split("/")
+  var last = parts.pop().split(":")
+  var name = last[0].replace(/-toolbox$/, "")
+  var pair = parts.pop() + "/" + name
+  var known = DISTROS.hasOwnProperty(name) ? DISTROS[name]
+    : DISTROS.hasOwnProperty(pair) ? DISTROS[pair] : null
+  if (!known) return { label: reference, glyph: Glyph.box }
+  var tag = last[1] === "latest" ? "" : String(last[1] || "").replace(/^stream(\d+)$/, "Stream $1")
+  return { label: join([known[0], tag], " "), glyph: String.fromCodePoint(known[1]) }
+}
+
 function exitCode(status) {
   var match = String(status || "").match(/^Exited \((\d+)\)/)
   return match ? parseInt(match[1], 10) : -1
@@ -364,7 +403,7 @@ function filterBoxes(boxes, query) {
   return out
 }
 
-var ROW_FIELDS = ["name", "subtitle", "status", "image", "home", "up", "failing"]
+var ROW_FIELDS = ["name", "subtitle", "status", "image", "home", "glyph", "detail", "up", "failing"]
 
 var ROW_BOOLEANS = ["up", "failing"]
 
@@ -387,7 +426,7 @@ function statusText(box) {
   if (!box) return ""
   if (box.up) return box.status
   if (isStopCode(box.exitCode)) return "Stopped"
-  if (box.exitCode > 0) return "Exited (" + box.exitCode + ")"
+  if (box.exitCode > 0) return "Stopped with an error (" + box.exitCode + ")"
   if (box.exitCode === 0) return "Stopped"
   return box.status || box.state
 }
@@ -397,11 +436,16 @@ function rowsFor(boxes) {
   var sorted = sortBoxes(boxes)
   for (var i = 0; i < sorted.length; i++) {
     var box = sorted[i]
+    var distro = distroOf(box.image)
+    var usual = box.homeLabel === "~" || box.homeLabel === "~/.local/share/distrobox/" + box.name
     out.push({
       key: box.name,
       id: box.id,
       name: box.name,
-      subtitle: join([box.shortImage, box.homeLabel]),
+      glyph: distro.glyph,
+      subtitle: join([distro.label, usual ? "" : box.homeLabel]),
+      // The home first: a narrow popup cuts the end off.
+      detail: join([box.homeLabel || "home unknown", box.shortImage]),
       status: statusText(box),
       image: box.image,
       home: box.home,
@@ -845,10 +889,11 @@ function actionsFor(row, lock) {
     out.push(action("restart", Glyph.restart, "Restart  (r)", false, free))
     out.push(action("stop", Glyph.stop, "Stop  (s)", true, free))
   } else {
-    out.push(action("start", Glyph.play, "Start  (s)", false, free))
+    out.push(action("start", Glyph.play, row.failing ? "Try again  (s)" : "Start  (s)", false, free))
   }
   out.push(action("upgrade", Glyph.upgrade, "Upgrade packages  (g)", false, free))
-  out.push(action("remove", Glyph.remove, "Delete  (x)", true, free))
+  // apart: drawn away from the rest, so a slip does not land on it.
+  out.push(Object.assign(action("remove", Glyph.remove, "Delete  (x)", true, free), { apart: true }))
   return out
 }
 

@@ -41,6 +41,9 @@ Item {
   signal actionRequested(string name, string verb)
   signal cursorRequested(string key)
 
+  // Where the pointer last was, in the window.
+  property point pointer: Qt.point(-1, -1)
+
   width: parent ? parent.width : implicitWidth
   implicitHeight: listView.height
   height: implicitHeight
@@ -128,13 +131,24 @@ Item {
       acceptedButtons: Qt.LeftButton
       cursorShape: Qt.PointingHandCursor
       onContainsMouseChanged: if (containsMouse) root.cursorRequested(rowSurface.row.key)
+      // The keys may have taken the cursor away while the pointer rested here.
+      // Only a real move takes it back: a row scrolling under a still pointer
+      // reports a new position too.
+      onPositionChanged: function(mouse) {
+        var at = mapToItem(null, mouse.x, mouse.y)
+        if (at.x === root.pointer.x && at.y === root.pointer.y) return
+        root.pointer = at
+        if (!rowSurface.hasCursor) root.cursorRequested(rowSurface.row.key)
+      }
       onClicked: root.actionRequested(rowSurface.row.name, "enter")
     }
 
     PanelToolTip {
       fontSize: root.fontLabel
       visible: rowMouse.containsMouse
-      text: "Enter " + rowSurface.row.name + " in a terminal  (enter)"
+      // In full: the row itself cuts a long home or image short.
+      text: "Enter " + rowSurface.row.name + " in a terminal  (enter)\n"
+        + rowSurface.row.home + "\n" + rowSurface.row.image
       fontFamily: root.fontFamily
     }
 
@@ -168,9 +182,23 @@ Item {
         }
       }
 
+      Text {
+        id: logo
+        width: Style.space(18)
+        anchors.left: stateDot.right
+        anchors.leftMargin: Style.spacing.lg
+        anchors.verticalCenter: parent.verticalCenter
+        horizontalAlignment: Text.AlignHCenter
+        text: rowSurface.row.glyph
+        textFormat: Text.PlainText
+        color: rowSurface.row.up ? root.foreground : root.dim
+        font.family: root.fontFamily
+        font.pixelSize: root.fontIcon
+      }
+
       Column {
         id: identity
-        anchors.left: stateDot.right
+        anchors.left: logo.right
         anchors.leftMargin: Style.spacing.xl
         anchors.right: rowActions.left
         anchors.rightMargin: Style.spacing.lg
@@ -190,7 +218,8 @@ Item {
 
         Text {
           width: parent.width
-          text: rowSurface.row.subtitle
+          // The row under the cursor says everything, for keys and mouse alike.
+          text: rowSurface.hasCursor ? rowSurface.row.detail : rowSurface.row.subtitle
           textFormat: Text.PlainText
           visible: text !== ""
           color: root.dim
@@ -219,23 +248,31 @@ Item {
         anchors.rightMargin: Style.spacing.md
         anchors.verticalCenter: parent.verticalCenter
         spacing: Style.spacing.xxs
+        // Hidden by opacity, not visible: the width stays, so no text moves.
+        enabled: rowSurface.hasCursor || rowSurface.row.failing
+        opacity: enabled ? 1.0 : 0.0
 
         Repeater {
           model: rowSurface.actions
 
-          delegate: PanelActionButton {
+          delegate: Row {
+            id: slot
             required property var modelData
 
-            enabled: modelData.enabled
-            opacity: modelData.enabled ? 1.0 : 0.4
-            iconText: modelData.glyph
-            tooltipText: modelData.tooltip
-            foreground: root.foreground
-            hoverColor: modelData.danger ? Commons.Color.urgent : root.foreground
-            fontFamily: root.fontFamily
-            fontSize: root.fontGlyph
-            size: Style.space(22)
-            onClicked: root.actionRequested(rowSurface.row.name, modelData.verb)
+            leftPadding: modelData.apart ? Style.spacing.xxl : 0
+
+            PanelActionButton {
+              enabled: slot.modelData.enabled
+              opacity: slot.modelData.enabled ? 1.0 : 0.4
+              iconText: slot.modelData.glyph
+              tooltipText: slot.modelData.tooltip
+              foreground: root.foreground
+              hoverColor: slot.modelData.danger ? Commons.Color.urgent : root.foreground
+              fontFamily: root.fontFamily
+              fontSize: root.fontGlyph
+              size: Style.space(22)
+              onClicked: root.actionRequested(rowSurface.row.name, slot.modelData.verb)
+            }
           }
         }
       }
