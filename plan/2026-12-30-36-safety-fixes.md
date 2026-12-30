@@ -264,3 +264,9 @@ tests watch added.
 - codex-plan r1 F5 the O3 check needs a sure way into the gap => fixed (plan/2026-12-30-36-safety-fixes.md)
 - codex-plan r1 F6 a late homes result is untested => fixed (plan/2026-12-30-36-safety-fixes.md)
 - codex-plan r1 F7 the README is missing => fixed (plan/2026-12-30-36-safety-fixes.md)
+
+- codex-diff r1: 4 findings
+- codex-diff r1 F1 [blocker] the state harness goes on without a temporary folder => fixed (2d790c1)
+- codex-diff r1 F2 [blocker] the keyboard pass on the live popup and menu is not done => open: needs the owner's desktop, before the merge
+- codex-diff r1 F3 the state harness ignores how qs exits => fixed (2d790c1)
+- codex-diff r1 F4 "was killed" is said before the kill is known to work, and K cannot retry => fixed (2d790c1)
