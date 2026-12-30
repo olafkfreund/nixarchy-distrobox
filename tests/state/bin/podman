@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# A pretend container engine; `docker` runs this file too. What it answers
+# depends on the engine it is called as and on $SCENARIO.
+engine=${FAKE_ENGINE:-podman}
+echo "$engine $*" >> "$FAKE_LOG"
+
+# 64 characters like a real ID, different per engine and box.
+id_of() { printf '%s' "$engine-$1" | sha256sum | cut -d' ' -f1; }
+
+box() {
+  printf '{"ID":"%s","Names":"%s","Image":"docker.io/library/debian:12","State":"running","Status":"Up 2 hours"}\n' \
+    "$(id_of "$1")" "$1"
+}
+
+case "$1" in
+ps)
+  if [ "$engine-$SCENARIO" = podman-engine-switch ]; then sleep 0.6; box pod-only; fi
+  case "$SCENARIO" in
+  gap-upgrade) box bad-a; box z ;;
+  gap-restart) box a; box bad ;;
+  stubborn) box stubborn ;;
+  no-late-kill) box slow ;;
+  *) box shared ;;
+  esac
+  ;;
+inspect)
+  # inspect --type container --format FORMAT NAME...
+  format=$5
+  shift 5
+  case "$format" in
+  *HOME=*)
+    [ "$engine-$SCENARIO" = podman-stale-homes ] && sleep 0.9
+    for name in "$@"; do printf '%s\t/home/%s\n' "$name" "$engine"; done
+    ;;
+  *)
+    id=$(id_of "$1")
+    # The same first 12 characters, a different container.
+    [ "$SCENARIO" = delete-replaced ] && id="${id:0:12}$(id_of other | cut -c13-)"
+    echo "$id"
+    ;;
+  esac
+  ;;
+esac

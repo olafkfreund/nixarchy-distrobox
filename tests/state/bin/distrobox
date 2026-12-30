@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# A pretend distrobox: the box name decides how the command behaves.
+echo "distrobox $*" >> "$FAKE_LOG"
+case "$*" in
+*stubborn*)
+  trap '' TERM
+  # The child inherits the ignored TERM, as an engine under distrobox might.
+  sleep 29 &
+  echo "child $!" >> "$FAKE_LOG"
+  wait
+  ;;
+*slow*) sleep 5 ;;
+*bad*) exit 3 ;;
+esac

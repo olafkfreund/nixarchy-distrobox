@@ -211,11 +211,18 @@ Revert the PR. Nothing is stored on disk and no box is changed by it.
 
 ## Deviations
 
-None yet.
+- Step 3: the gap scenarios call `cancel()` directly when `processRunning`
+  turns false, not through `Qt.callLater`. Quickshell reports the exit before
+  `running` drops, so the plugin's callback is already queued by then and a
+  queued cancel came after it.
 
 ## Evidence
 
-None yet.
+"red" lines ran the scenarios on commit 4307ba4, with only the properties the
+tests watch added.
+
+- 1: `tests/state/run.sh basic` → pass basic
+- 1: `nix flake check` → all checks passed
 
 ## Review triage
 

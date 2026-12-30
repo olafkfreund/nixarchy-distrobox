@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+echo "kill $*" >> "$FAKE_LOG"
+exec "$REAL_KILL" "$@"
