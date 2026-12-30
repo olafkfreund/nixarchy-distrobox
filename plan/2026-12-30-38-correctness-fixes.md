@@ -16,6 +16,7 @@ files:
   - DistroboxState.qml
   - DistroboxView.qml
   - CreateForm.qml
+  - LogView.qml
   - Panel.qml
   - tests/model/*
   - tests/state/*
@@ -44,9 +45,9 @@ home directory in the delete question, or make a feature unusable.
 - **O6.** The form refuses a `~` path when the expanded path has characters distrobox cannot take, and package names that
   start with `-`.
 - **O7.** `p` works for image names up to 255 characters, and says why when it cannot make a snippet.
-- **O8.** Errors of the templates file itself are shown on the **Start from** row.
+- **O8.** Parse errors of the templates file as a whole are shown on the **Start from** row.
 - **O9.** The bar popup keeps its content inside the screen.
-- **O10.** The disabled Image field is skipped while cloning.
+- **O10.** The disabled Image field cannot be selected while cloning, by key or by mouse.
 
 ## Design
 
@@ -56,20 +57,26 @@ home directory in the delete question, or make a feature unusable.
 - **Same name twice (O2).** 1.8 creates both, 2.0 merges them, so there is no right answer: refuse both, and refuse an
   include of such a name. `resolveSection` also returns the errors of a section it includes, with that section's name.
 - **Homes (O3).** The cache key becomes the list of container IDs, and `homes` maps a full ID to a home. `HOME_FORMAT`
-  prints `{{.Id}}` where it printed the name; `inspectIdArgv` already relies on it for both engines. When the inspect
+  prints `{{.Id}}` where it printed the name; list and inspect print the same 64 characters on podman and docker
+  (tried on both). The inspect still takes names: a box replaced meanwhile answers with its new ID and its new home. When the inspect
   exits non-zero the key is forgotten, so the next poll asks again. Without a known home the question says: "Its home
   directory could not be read; it is kept."
 - **Errors (O4).** `reset()` clears the error when a surface opens. `dismiss()` does it instead, when the surface
-  closes: what was on screen has been seen, what came later has not. No new key.
+  closes: what was on screen has been seen, what came later has not. `Menu.close()` also calls it when the menu is
+  already closed, so the view remembers that `reset()` ran and a second `dismiss()` clears nothing. No new key.
 - **Bar (O5).** `Model.barShown(hideWhenEmpty, total, reachable)`.
 - **Paths (O6).** `validateForm` gets `hostHome` as a fourth argument and checks each `~` path again after
   `expandHome`. Without a `hostHome` nothing changes. `createArgv` passes it, so the command is refused too.
-- **Images (O7).** `normalizeBox` keeps 255 characters, the limit of `isImageRef`, instead of 160. `promote` puts a
-  reason in the error line when the snippet is null, for example for an image known only by its digest.
+- **Images (O7).** `normalizeBox` keeps 255 characters, the limit of `isImageRef`, instead of 160.
+  `promoteSnippet` returns null for an image known only by its digest: `sha256:` and 64 characters look like a name and
+  a tag to `isImageRef`, and no other machine can pull it. `promote` puts a reason in the error line when it gets null.
 - **Popup (O9).** `Panel.qml` passes `availableHeight` from `panel.availableCardHeight - panel.verticalContentInset`,
   which depend on the screen only, so no binding loop. Today's limit of `Style.space(520)` for the popup's list, form
-  and log stays as the upper bound; the menu keeps using all it is given.
-- **Focus (O10).** `Model.inertField(field, form)` replaces the two separate rules in `CreateForm.qml`.
+  and log stays as the upper bound; the menu keeps using all it is given. `LogView` and `CreateForm` add their own title
+  and hint on top of `maxHeight` today, so both would still be too tall: `maxHeight` becomes the limit for the whole
+  component, and each takes its fixed parts off. This makes the menu exact too.
+- **Focus (O10).** `Model.inertField(field, form)` replaces the two separate rules in `CreateForm.qml`, and
+  the row's `MouseArea` asks it too.
 
 Rejected: clearing the error with Esc (an extra key press to close, for every error); keeping the first of two sections
 with the same name (it silently ignores the second); a retry timer for homes (the list is already polled).
@@ -84,13 +91,13 @@ error seen in the popup is gone when the popup closes, also if the menu is opene
 | O1 a clone template can be picked | Node tests on `fileTemplates` and `validateForm`; offscreen form run | pre-merge |
 | O2 same-name and broken includes are refused | Node tests | pre-merge |
 | O3 the delete question names the right home | Node tests; state scenarios `home-recreated` and `home-retry` | pre-merge |
-| O4 a late error survives until the next opening | offscreen view run | pre-merge |
+| O4 a late error survives until the next opening | offscreen view run: open, close, error, close again, open | pre-merge |
 | O5 the icon stays while the engine is down | Node test on `barShown` | pre-merge |
 | O6 expanded paths and `-` packages are refused | Node tests with hostile input | pre-merge |
 | O7 `p` works with long image names | Node test with a 255-character name; offscreen view run for the reason | pre-merge |
 | O8 file errors are shown | offscreen form run | pre-merge |
-| O9 the popup fits the screen | on the desktop: the popup with a long log, no binding loop in the shell log | post-merge |
-| O10 the Image field is skipped | Node test on `inertField`; offscreen form run | pre-merge |
+| O9 the popup fits the screen | offscreen view run with 400 pixels: list, long log and full form stay inside, and the last form field can be reached | pre-merge |
+| O10 the Image field cannot be selected | Node test on `inertField`; offscreen form run with keys and a click | pre-merge |
 
 ## Steps
 
@@ -105,7 +112,7 @@ Every step starts with its tests, run once to see them fail.
    Traps: an entry's `reasons[0]` is what the form shows, so the most useful reason comes first
    Skills: none
 2. `Model.js` 969-971 (`isPackageList`), 1058-1129 (`validateForm`, `createArgv`) and a new `inertField`;
-   `CreateForm.qml` 118-141 and 335-337; `hostHome` and `fileErrors` passed in from `DistroboxView.qml` 516-535; the
+   `CreateForm.qml` 68 (`check` gets `hostHome`), 118-141, 335-337 and 353-358; `hostHome` and `fileErrors` passed in from `DistroboxView.qml` 516-535; the
    notice at `CreateForm.qml` 510-515 shows `templateNotice`, else the first file error. Verify by `node tests/run.js`
    with rows for `~/x` under homes with a space, a colon, a quote and `$(id)`, in **Home** and in both halves of a
    volume; `-y` and `--root` as packages while `@group`, `g++` and `a-b` pass; and `inertField` for image, unshare and
@@ -114,15 +121,20 @@ Every step starts with its tests, run once to see them fail.
    Traps: every form field needs its hostile-input row (AGENTS.md); `applyTemplate`'s own packages must still pass
    Skills: none
 3. `Model.js` 215 (`HOME_FORMAT`), 231-242 (`parseHomes`), 281-304 (`normalizeBox`: home by full ID, image up to 255)
-   and 850-856 (`removeMessage`); `DistroboxState.qml` 172-182, 511-517 and 521-531. Verify by `node tests/run.js`, and
+   807-808 (`promoteSnippet`) and 850-856 (`removeMessage`); `DistroboxState.qml` 172-182, 511-517 and 521-531. Verify by `node tests/run.js`, and
    `tests/state/run.sh home-recreated home-retry`: a box deleted and made again with the same name shows its new home;
-   an inspect that fails once is asked again, and the home then appears. `stale-homes` still passes.
+   an inspect that fails once is asked again, and the home then appears. `stale-homes` still passes. Both scenarios are
+   in the default list of `run.sh`, and the fake `tests/state/bin/podman` prints IDs and plays the replacement and the
+   failure. `delete-engine-changed` forbids any inspect with `{{.Id}}`: narrow it to the detached one a delete starts.
+   Node rows for `p`: a 255-character name, a bare `sha256:` digest (refused) and `name@sha256:` (accepted).
    Deps: 2
-   Traps: the list and inspect must print the same full ID on podman and docker: check with one real `t1` on each
+   Traps: the list and inspect must print the same full ID (true on podman 6 and docker, tried)
    Skills: none
 4. `DistroboxView.qml` 82-84 (`availableContent`), 156-169 (`reset`), 222-229 (`promote`), 232-235 (`dismiss`);
-   `Panel.qml` 87 (`visible`) and 111-118 (`availableHeight`); `Model.js` new `barShown`. Verify by `node tests/run.js`,
-   and offscreen: an error set while closed is there after `reset()` and gone after `dismiss()`; `p` on a box with a
+   `LogView.qml` 33, 42, 119 and `CreateForm.qml` 39, 306 (heights);
+   `Panel.qml` 89 (`visible`) and 111-118 (`availableHeight`); `Model.js` new `barShown`. Verify by `node tests/run.js`,
+   and offscreen: an error set while closed survives a second `dismiss()`, is there after `reset()` and gone after the
+   next `dismiss()`; the heights of O9; `p` on a box with a
    `sha256:` image shows a reason.
    Deps: 3
    Traps: bindings flow downwards only (`DistroboxView.qml` 51-78); no hardcoded colours
@@ -162,3 +174,11 @@ None yet.
 ## Evidence
 
 ## Review triage
+
+- codex-plan r1: 6 findings
+- codex-plan r1 F1 a bare sha256 digest still gives a snippet => fixed (plan/2026-12-30-38-correctness-fixes.md)
+- codex-plan r1 F2 title and hint of the log and the form are outside the height budget => fixed (plan/2026-12-30-38-correctness-fixes.md)
+- codex-plan r1 F3 what the home inspect takes is unclear, and a state check forbids its format => fixed (plan/2026-12-30-38-correctness-fixes.md)
+- codex-plan r1 F4 closing the menu twice loses an unseen error => fixed (plan/2026-12-30-38-correctness-fixes.md)
+- codex-plan r1 F5 a click still selects the disabled Image row => fixed (plan/2026-12-30-38-correctness-fixes.md)
+- codex-plan r1 F6 two line references are wrong or missing => fixed (plan/2026-12-30-38-correctness-fixes.md)
