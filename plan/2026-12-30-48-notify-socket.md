@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 48
 tiers:
   1: "standard — one shared command prefix, with Node and state tests that fail first"
