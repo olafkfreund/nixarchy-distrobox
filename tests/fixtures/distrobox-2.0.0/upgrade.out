@@ -1,0 +1,8 @@
+Upgrading t1...
+t1
+distrobox: Installing basic packages...
+/sbin/apk
+v3.20.10-127-g63f2a2a01af [https://dl-cdn.alpinelinux.org/alpine/v3.20/main]
+v3.20.10-120-gef6cf7f0ba5 [https://dl-cdn.alpinelinux.org/alpine/v3.20/community]
+OK: 24171 distinct packages available
+OK: 463 MiB in 363 packages

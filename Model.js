@@ -175,6 +175,37 @@ function deleteRefusal(text) {
   return match ? errorText(/\bError\b/.test(match[0]) ? match[0] : unwrapped(match[0])) : ""
 }
 
+// What a create or upgrade is doing, from one line it printed, or "" for a
+// line that says nothing about it. 1.8 and 2.0 word these the same. distrobox
+// pads its setup lines and ends them with [ OK ]; apt's "Setting up libc6
+// (2.41-1) ..." is not one of them.
+function streamStep(line) {
+  var text = trim(line)
+  if (/^Trying to pull /.test(text) || /^\S+: Pulling from /.test(text)) return "Downloading the image"
+  if (/^Creating '.*' using image /.test(text)) return "Creating the box"
+  if (/^Upgrading [A-Za-z0-9_.-]+\.\.\.$/.test(text) || /^Container Setup Complete!$/.test(text)) return "Upgrading packages"
+  var setup = text.match(/^([^().]+)\.\.\.(?:\s*\[ OK \])?$/)
+  if (!setup) return ""
+  if (setup[1] === "Starting container") return "Starting the box"
+  return /^(Installing basic packages$|Setting up |Integrating host's |Ensuring user's access$)/.test(setup[1])
+    ? "Setting up the box" : ""
+}
+
+function elapsedText(seconds) {
+  var s = Math.max(0, Math.floor(Number(seconds) || 0))
+  var two = function(n) { return (n < 10 ? "0" : "") + n }
+  var h = Math.floor(s / 3600)
+  var m = Math.floor(s / 60) % 60
+  return (h > 0 ? h + ":" + two(m) : m) + ":" + two(s % 60)
+}
+
+// state: {step, done, total, name}; done and total count the boxes of an
+// upgrade-all.
+function progressText(state) {
+  var step = state.step || "Starting…"
+  return state.total > 1 ? join([(state.done + 1) + " of " + state.total, state.name, step]) : step
+}
+
 function capLine(line) {
   var text = String(line === undefined || line === null ? "" : line)
   return text.length > LINE_CAP ? text.substring(0, LINE_CAP - 1) + "…" : text

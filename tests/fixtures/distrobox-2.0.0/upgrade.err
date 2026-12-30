@@ -1,0 +1,16 @@
+Starting container...                   	[32m[ OK ] [0m
+Installing basic packages...            	[32m[ OK ] [0m
+Setting up devpts mounts...             	[32m[ OK ] [0m
+Setting up read-only mounts...          	[32m[ OK ] [0m
+Setting up read-write mounts...         	[32m[ OK ] [0m
+Setting up host's sockets integration...	[32m[ OK ] [0m
+Integrating host's themes, icons, fonts...	[32m[ OK ] [0m
+Setting up distrobox profile...         	[32m[ OK ] [0m
+Setting up sudo...                      	[32m[ OK ] [0m
+Setting up user groups...               	[32m[ OK ] [0m
+Setting up user's group list...         	[32m[ OK ] [0m
+Setting up existing user - shell...     	[32m[ OK ] [0m
+Setting up existing user - groups...    	[32m[ OK ] [0m
+Setting up user home...                 	[32m[ OK ] [0m
+Ensuring user's access...               	[32m[ OK ] [0m
+Container Setup Complete!               	

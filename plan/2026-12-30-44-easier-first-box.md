@@ -173,9 +173,13 @@ Revert the merge. No stored data or setting changes.
 
 ## Deviations
 
-None yet.
+- Step 1: the 1.8.2.6 output was captured on p620 with the nixpkgs package run from the store, not in a VM. The box was a
+  throwaway and nothing was installed.
 
 ## Evidence
+
+- 1 red: `node tests/run.js` → 5 failed
+- 1: `node tests/run.js` → 134 passed
 
 ## Review triage
 
