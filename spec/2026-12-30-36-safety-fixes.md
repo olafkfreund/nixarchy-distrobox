@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 36
 intent: intent/2026-12-30-36-safety-fixes.md
 ---
