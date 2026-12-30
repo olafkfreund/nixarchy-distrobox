@@ -195,6 +195,10 @@ Revert the merge. No stored data or setting changes.
 - 5: `node tests/run.js` → 141 passed
 - 5: `offscreen view run` → buttons and digits only with no boxes, a digit in the filter stays text, a pick by key and by pointer, typing replaces the suggested name and the home follows
 - 6: `nix flake check` → all checks passed
+- O1: `tests/state/run.sh` → 33 of 33 pass
+- O1: `node tests/run.js` → 141 passed, steps read from real 1.8.2.6 and 2.0.0 output
+- O2: `offscreen view run` → buttons only without boxes, key and pointer, Enter runs distrobox create --name web with the Ubuntu image and its own home
+- O3: `node tests/run.js` → 141 passed, and the offscreen view run lands on Name with Advanced open for a hidden error
 
 ## Review triage
 
@@ -206,3 +210,11 @@ Revert the merge. No stored data or setting changes.
 - codex-plan r1 F5 a hidden error behind an earlier visible one leaves Advanced closed => fixed (plan/2026-12-30-44-easier-first-box.md)
 - codex-plan r1 F6 the captures cannot prove an order across two channels => fixed (plan/2026-12-30-44-easier-first-box.md)
 - codex-plan r1 F7 the empty state and the text selection need negative checks => fixed (plan/2026-12-30-44-easier-first-box.md)
+- codex-diff r1: 7 findings
+- codex-diff r1 F1 the line under Distro is wrong for ~/. and for / => fixed (290f154)
+- codex-diff r1 F2 cancel from the log never shows Cancelled => fixed (290f154)
+- codex-diff r1 F3 a failed job reopens on the step after l => fixed (290f154)
+- codex-diff r1 F4 the box number jumps to the last while cancelling => fixed (290f154)
+- codex-diff r1 F5 the setup announcement on stdout is not read => fixed (290f154)
+- codex-diff r1 F6 the offscreen view checks are not in the repository => rejected: they need the Omarchy shell's own QML, which this repository has no input for; #36, #38 and #43 were checked the same way
+- codex-diff r1 F7 the time checks are exact and can fail on a slow machine => fixed (290f154)
