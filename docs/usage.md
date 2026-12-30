@@ -24,7 +24,8 @@ one exception is entering a box, which opens a terminal by design.
   the plugin asks which one it is each time a surface opens.
 - **A container engine:** `podman` (the default) or `docker`. The plugin reads
   the list from this engine, and runs every distrobox command with
-  `DBX_CONTAINER_MANAGER` set to it, and with `DBX_NON_INTERACTIVE=0`.
+  `DBX_CONTAINER_MANAGER` set to it, with `DBX_NON_INTERACTIVE=0`, and without
+  `NOTIFY_SOCKET`.
 - **`omarchy-launch-tui`** opens the terminal for Enter. **`wl-copy`** copies
   names and snippets. Omarchy ships both.
 - **`setsid`** (util-linux) and **`kill`** (coreutils), so that cancelling with
@@ -300,6 +301,15 @@ a section longer than 256 lines once its includes are added is greyed out.
 **An error shows as soon as you open the plugin.** It arrived while the popup and
 the menu were closed. Closing the one you read it in clears it, and so does the
 next action.
+
+**The whole desktop session ended when a box stopped.** Versions without the fix for
+issue 48 could cause this for a box started from the plugin. Update the
+plugin, save your work, then log out and in once: a box started by the old version
+keeps its hold until then. This must print `start-hyprland`, not `conmon`:
+
+```bash
+ps -o comm= -p "$(systemctl --user show -p MainPID --value omarchy-hyprland.service)"
+```
 
 **"Busy: … — press o to watch, K to cancel".** Only one change runs at a time,
 across the popup and the menu. Wait for it to finish, press `o` to watch it, or
