@@ -38,6 +38,9 @@ FocusScope {
 
   readonly property color dim: Qt.darker(foreground, 1.5)
 
+  // True while something over the form has the keyboard.
+  property bool keyboardHeld: false
+
   signal submitted(var form)
   signal canceled()
 
@@ -101,6 +104,9 @@ FocusScope {
   // left, and the next space would be typed into it. The sink holds the
   // keyboard instead; its keys bubble up to the handler below.
   function focusCurrent() {
+    // Every delayed focus request ends here, and one may land after a question
+    // or the shortcut sheet opened over the form.
+    if (root.keyboardHeld) return
     var item = fieldRepeater.itemAt(root.fieldIndex)
     if (item && item.takesText) item.takeFocus()
     else keySink.forceActiveFocus()
@@ -213,6 +219,8 @@ FocusScope {
       return true
     }
     if (key === Qt.Key_Return || key === Qt.Key_Enter) {
+      // An Enter still held down from closing a question is not a submit.
+      if (event.isAutoRepeat) return true
       if (onImage && root.imageIndex >= 0) { pickImage(root.imageIndex); return true }
       if (onTemplate && root.templateIndex >= 0) { pickTemplate(root.templateIndex); return true }
       if (root.current && root.current.kind === "section") { activate(); return true }

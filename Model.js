@@ -562,6 +562,19 @@ function cancelTarget(mutating, streaming, streamTitle, pendingVerb, pendingName
   return { process: "action", label: name ? verb + " " + name : verb }
 }
 
+// ---------------------------------------------------------------- keyboard
+
+// Who gets the keys. A question covers everything and the shortcut sheet
+// covers the screen, so neither may let a key through to what it hides: Enter
+// on "Cancel" once submitted the form behind it. filterHeld says the filter
+// had the keyboard before one of them opened.
+function keyOwner(mode, confirmOpen, helpOpen, filterHeld) {
+  if (confirmOpen) return "confirm"
+  if (helpOpen) return "sheet"
+  if (mode !== "list") return mode
+  return filterHeld ? "filter" : "list"
+}
+
 // ---------------------------------------------------------------- settings
 
 // The menu entry point is not a bar widget, so it has no setting(). It reads

@@ -237,6 +237,9 @@ tests watch added.
 - 5: `node tests/run.js` → 104 passed, 0 failed
 - 5: `tests/state/run.sh delete-same delete-replaced delete-no-id delete-engine-changed` → all pass, three runs
 - 5: `podman inspect` and `docker inspect` with `{{.Id}}` on a real container → the same 64 characters as `ps`
+- 6 red: the view run offscreen with the real shell components and sent key events, on 12cdd39 → 12 of 23 checks fail; Enter on Cancel ran `distrobox create`
+- 6: the same run on the new code → 23 of 23 pass (a scratch script: it needs the nixarchy shell tree, which this flake does not have)
+- 6: `node tests/run.js` → 107 passed, 0 failed
 
 ## Review triage
 
