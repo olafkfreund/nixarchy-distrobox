@@ -27,6 +27,8 @@ REAL_KILL=$(type -P kill)
 export REAL_KILL FAKE_LOG="$work/log" QT_QPA_PLATFORM=offscreen
 export FIXTURES="$root/tests/fixtures" HOME="$work" XDG_RUNTIME_DIR="$work/run" LC_ALL=C.UTF-8
 unset WAYLAND_DISPLAY DISPLAY DBX_NON_INTERACTIVE
+# The desktop passes its own to the bar. A box that gets it can end the session.
+export NOTIFY_SOCKET="$work/notify"
 
 failed=0
 problem() { echo "  $1"; ok=0; }
@@ -41,6 +43,8 @@ for scenario in "${scenarios[@]}"; do
   [ $code -eq 0 ] || problem "qs exited with $code"
   grep -q 'RESULT pass' <<< "$out" || problem "$(grep -E 'RESULT|WARN|ERROR' <<< "$out" || echo "$out")"
   if grep -E 'TypeError|ReferenceError' <<< "$out"; then problem "script error above"; fi
+
+  never '^LEAK '
 
   case "$scenario" in
   basic)

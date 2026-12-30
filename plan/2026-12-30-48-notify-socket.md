@@ -103,6 +103,14 @@ None yet.
 
 ## Evidence
 
+- 1 red: `node tests/run.js` → 8 failed on the missing `-u NOTIFY_SOCKET`
+- 1 red: `tests/state/run.sh basic gap-restart` → both fail on LEAK NOTIFY_SOCKET
+- 1: `node tests/run.js` → 126 passed
+- 1: `tests/state/run.sh` → 26 of 26 pass with NOTIFY_SOCKET set
+- O1: `node tests/run.js` → every command builder has the prefix
+- O2: `VM run, old argv` → MainPID 858 bash becomes 976 conmon, unit failed once the box is gone
+- O2: `VM run, new argv` → MainPID 857 and InvocationID unchanged, unit active once the box is gone
+
 ## Review triage
 
 - codex-plan r1: 3 findings
