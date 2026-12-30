@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 36
 author: olafkfreund
 ---
@@ -56,5 +56,4 @@ Everyone using the bar popup or the menu, on podman or docker. Expected files:
 
 ## Open questions
 
-1. How long should cancel wait before KILL? Suggested: 10 seconds, so that an
-   engine has time to stop a pull and clean up.
+None. Decided by the owner on 2026-12-30: cancel waits 10 seconds before KILL.
