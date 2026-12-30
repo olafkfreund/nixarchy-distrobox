@@ -50,8 +50,11 @@ omarchy shell nixarchy.distrobox.bar start <name>
 omarchy shell nixarchy.distrobox.bar status                       # JSON
 ```
 - The `nixarchy.distrobox.bar` target answers only while the glyph is in the bar.
-- `start` returns at once. Read `status` until `mutating` is false, then check
-  `lastError`: an empty one means it worked.
+- `start` returns at once, and is refused while another change runs. Read `status`
+  first and go on only when `mutating` is false. Afterwards wait until it is false
+  again, then check the box itself with
+  `podman ps --filter label=manager=distrobox` (or `docker`). `lastError` is shared
+  by everything the plugin does, so an empty one proves nothing.
 - There is no command for create, delete or upgrade. The user does those in the
   menu, where each value is checked and a delete is confirmed.
 

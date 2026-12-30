@@ -114,9 +114,30 @@ None yet.
 - 2: `omarchy plugin validate on the built package` → valid
 - O3: `actions compared with Panel.qml, DistroboxView.qml and statusJson` → start, stopAll and status exist; create, delete and upgrade have no command that runs them
 
+The VM run for O2: distrobox 2.0.0, podman 6.2.1 with crun, `docker.io/library/alpine:latest`, both cases at the same
+time. Each unit was started with `systemd-run --user -p Type=notify -p NotifyAccess=all -p KillMode=mixed` and ran the
+start command itself; the delete ran outside it. "Running" was read after the box logged `container_setup_done`, "gone"
+after `podman container exists` failed.
+
+```text
+old start: setsid env DBX_CONTAINER_MANAGER=podman DBX_NON_INTERACTIVE=0 distrobox enter --name old -T -- true
+new start: setsid env -u NOTIFY_SOCKET DBX_CONTAINER_MANAGER=podman DBX_NON_INTERACTIVE=0 distrobox enter --name new -T -- true
+
+case at            unit    InvocationID                      MainPID
+new  before        active  dfb2db61e5e949f6802ccacd00e14f29  857 bash
+new  box running   active  dfb2db61e5e949f6802ccacd00e14f29  857 sleep (bash replaced itself with exec)
+new  box gone      active  dfb2db61e5e949f6802ccacd00e14f29  857 sleep
+old  before        active  d2b9124b9c7146819574bbadd0faf49f  858 bash
+old  box running   active  d2b9124b9c7146819574bbadd0faf49f  976 conmon
+old  box gone      failed  d2b9124b9c7146819574bbadd0faf49f  none
+```
+
 ## Review triage
 
 - codex-plan r1: 3 findings
 - codex-plan r1 F1 an active unit does not prove its main process survived => fixed (plan/2026-12-30-48-notify-socket.md)
 - codex-plan r1 F2 delete does exist in the plugin, only not as a command, and the check for O3 would miss that => fixed (plan/2026-12-30-48-notify-socket.md)
 - codex-plan r1 F3 podman, not conmon, may send the message => fixed (plan/2026-12-30-48-notify-socket.md)
+- codex-diff r1: 2 findings
+- codex-diff r1 F1 [blocker] the VM result is only summarised => fixed (plan/2026-12-30-48-notify-socket.md)
+- codex-diff r1 F2 an empty lastError does not prove that a start ran => fixed (AGENTS.md)
