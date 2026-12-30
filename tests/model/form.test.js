@@ -148,7 +148,8 @@ test("form layout: every field is a form key, and advanced ones hide", () => {
   for (const k of keys) ok(Model.FORM_FIELDS.some(f => f.key === k), "no field for " + k)
   const basic = Model.visibleFields(false)
   ok(basic.every(f => !f.advanced))
-  eq(basic[basic.length - 1].kind, "section")
+  eq(basic.map(f => f.key), ["name", "template", "advanced"])
+  eq(Model.visibleFields(true).slice(0, 3).map(f => f.key), ["name", "template", "advanced"])
   eq(Model.visibleFields(true).length, Model.FORM_FIELDS.length)
 })
 
@@ -218,6 +219,13 @@ test("a package that looks like an option is refused", () => {
   for (const good of ["@group", "g++", "a-b", "python3.12 libfoo:i386 pkg=1.2-3"]) {
     eq(errors({ additionalPackages: good }).additionalPackages, undefined, good)
   }
+})
+
+test("hiddenError: any error behind Advanced counts, also next to a visible one", () => {
+  eq(Model.hiddenError({ name: "x" }), false)
+  eq(Model.hiddenError({ name: "x", home: "y" }), true)
+  eq(Model.hiddenError({ image: "y" }), true)
+  eq(Model.hiddenError({}), false)
 })
 
 test("inertField: Image while cloning, the unshare rows under Unshare everything", () => {

@@ -175,6 +175,8 @@ Revert the merge. No stored data or setting changes.
 
 - Step 1: the 1.8.2.6 output was captured on p620 with the nixpkgs package run from the store, not in a VM. The box was a
   throwaway and nothing was installed.
+- Step 4: a complaint about the templates file has its own line under the one that says whose home the box gets. Sharing one
+  line hid the second.
 
 ## Evidence
 
@@ -186,6 +188,9 @@ Revert the merge. No stored data or setting changes.
 - 3 red: `offscreen view run of #38` → 2 failed: the step face did not shrink on a tiny screen, and the old check expected the log face
 - 3: `offscreen view runs of #36, #38 and #43` → 0 failed after the fix, the #38 run now looks at both faces
 - 3: `node tests/run.js` → 135 passed
+- 4 red: `node tests/run.js` → 6 failed
+- 4: `node tests/run.js` → 140 passed
+- 4: `offscreen view run` → the --home of five created boxes is right, the line under Distro shows with the cursor on Name, a bad Home plus a missing Name opens Advanced on Name
 
 ## Review triage
 

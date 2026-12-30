@@ -1260,14 +1260,14 @@ function formSummary(form) {
 
 var FORM_FIELDS = [
   { key: "name", kind: "text", label: "Name", hint: "Required. Letters, digits, _ . -" },
-  { key: "template", kind: "template", label: "Start from", hint: "↓ picks a distro; fills image, packages and home" },
-  { key: "image", kind: "image", label: "Image", hint: "↓ picks from the list, or type a full reference" },
-  { key: "pull", kind: "bool", label: "Pull the image even if it is already here" },
-  { key: "home", kind: "text", label: "Home directory", hint: "Empty shares your home. e.g. ~/.local/share/distrobox/NAME" },
-  { key: "additionalPackages", kind: "text", label: "Extra packages", hint: "Installed on first start, space-separated" },
-  { key: "init", kind: "bool", label: "Run an init system (systemd) inside", hint: "The image must ship systemd (toolbox images do not): add systemd to Extra packages" },
-  { key: "nvidia", kind: "bool", label: "Share the NVIDIA driver" },
+  { key: "template", kind: "template", label: "Distro", hint: "↓ picks a distro; fills image, packages and home" },
   { key: "advanced", kind: "section", label: "Advanced" },
+  { key: "image", kind: "image", label: "Image", hint: "↓ picks from the list, or type a full reference", advanced: true },
+  { key: "pull", kind: "bool", label: "Pull the image even if it is already here", advanced: true },
+  { key: "home", kind: "text", label: "Home directory", hint: "Empty shares your home. e.g. ~/.local/share/distrobox/NAME", advanced: true },
+  { key: "additionalPackages", kind: "text", label: "Extra packages", hint: "Installed on first start, space-separated", advanced: true },
+  { key: "init", kind: "bool", label: "Run an init system (systemd) inside", hint: "The image must ship systemd (toolbox images do not): add systemd to Extra packages", advanced: true },
+  { key: "nvidia", kind: "bool", label: "Share the NVIDIA driver", advanced: true },
   { key: "hostname", kind: "text", label: "Hostname", advanced: true },
   { key: "clone", kind: "clone", label: "Clone from", hint: "space cycles through stopped boxes", advanced: true },
   { key: "volumes", kind: "text", label: "Volumes", hint: "host:box[:ro] pairs, space-separated", advanced: true },
@@ -1290,6 +1290,11 @@ function visibleFields(advanced) {
     if (!FORM_FIELDS[i].advanced || advanced) out.push(FORM_FIELDS[i])
   }
   return out
+}
+
+// An error in a field that Advanced hides.
+function hiddenError(errors) {
+  return FORM_FIELDS.some(function(f) { return f.advanced === true && !!errors[f.key] })
 }
 
 // Where the cursor lands to show the first error: in field order.
@@ -1375,6 +1380,7 @@ function applyTemplate(form, id) {
   var defaults = emptyForm()
   var t = templateById(id)
   next.clone = ""
+  next.homeAuto = !!t
   if (!t) {
     next.template = ""
     next.image = defaults.image
@@ -1385,8 +1391,37 @@ function applyTemplate(form, id) {
   next.template = t.id
   next.image = t.image
   next.additionalPackages = joinPackages(t.packages, next.init === true ? t.initPackages : "")
-  next.home = isBoxName(trim(next.name)) ? "~/.local/share/distrobox/" + trim(next.name) : ""
+  next.home = ownHome(next.name)
   return next
+}
+
+function ownHome(name) {
+  return isBoxName(trim(name)) ? "~/.local/share/distrobox/" + trim(name) : ""
+}
+
+// One edit by the user. While `homeAuto` is set (a built-in template was
+// picked and Home not touched since), the home follows the name.
+function setField(form, key, value) {
+  var next = Object.assign({}, form)
+  next[key] = value
+  if (key === "home") next.homeAuto = false
+  if (key === "name" && next.homeAuto) next.home = ownHome(value)
+  return next
+}
+
+// The form as validateForm and create take it: `homeAuto` is the form view's own.
+function plainForm(form) {
+  var next = Object.assign({}, form)
+  delete next.homeAuto
+  return next
+}
+
+// The line under Distro: what the box is made from, and whose home it gets.
+function formHint(form, hostHome) {
+  var from = trim(form.clone) ? "a copy of " + trim(form.clone) : trim(form.image) || "no image"
+  var home = homeLabel(expandHome(trim(form.home), hostHome).replace(/\/+$/, ""), hostHome)
+  if (home && home !== "~") return join([from, "its own home in " + home])
+  return join([from, form.homeAuto ? "its own home" : "shares your home"])
 }
 
 // Init on adds the current template's init packages; Init off removes exactly
