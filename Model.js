@@ -815,7 +815,7 @@ function nixAttrName(name) {
 // null for an image known only by its digest too: isImageRef reads "sha256:…" as
 // a name and a tag, and nothing can pull that.
 function promoteSnippet(name, image, engine) {
-  if (!isBoxName(name) || !isImageRef(image) || image.indexOf("sha256:") === 0) return null
+  if (!isBoxName(name) || !isImageRef(image) || /^sha256:[a-f0-9]{64}$/.test(image)) return null
   return "programs.nixarchy.services.boxes.machines." + nixAttrName(name) + " = {\n" +
     "  image = \"" + image + "\";\n" +
     "  # Add whatever else this box needs -- additional_packages, init_hooks,\n" +
@@ -1008,7 +1008,8 @@ function isInitHook(value) {
 // literal "~/x" would become a directory called "~" wherever distrobox ran.
 function expandHome(path, hostHome) {
   var text = String(path || "")
-  var host = trim(hostHome).replace(/\/+$/, "")
+  // Not trimmed: a home that ends in a space must fail isPath, not lose it.
+  var host = String(hostHome || "").replace(/\/+$/, "")
   return text.indexOf("~/") === 0 && host ? host + text.substring(1) : text
 }
 
@@ -1396,9 +1397,13 @@ function parseAssemble(text) {
 // {section, error}. 1.8 creates a box for each of two sections with one name
 // and 2.0 merges them, so there is no right one to pick.
 function assembleSection(parsed, name) {
-  var found = parsed.sections.filter(function(s) { return s.name === name })
-  if (found.length > 1) return { error: "[" + name + "] is in the file twice" }
-  return found.length === 1 ? { section: found[0] } : { error: "" }
+  var found = null
+  for (var i = 0; i < parsed.sections.length; i++) {
+    if (parsed.sections[i].name !== name) continue
+    if (found) return { error: "[" + name + "] is in the file twice" }
+    found = parsed.sections[i]
+  }
+  return { section: found, error: "" }
 }
 
 // A section's lines with every include=X inlined in place. A section already

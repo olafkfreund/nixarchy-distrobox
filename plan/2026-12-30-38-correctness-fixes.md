@@ -169,7 +169,8 @@ Revert the merge. Nothing is stored on disk and no command that changes a box is
 
 ## Deviations
 
-None yet.
+- Step 4: the old floor of `Style.space(120)` for the variable part of the view is gone. On a very short screen it made
+  the popup and the menu taller than their budget. Found in the diff review.
 
 ## Evidence
 
@@ -198,6 +199,9 @@ None yet.
 - 5: `nix flake check` → passes
 - 5: `nix flake check --all-systems --no-build` → passes
 - 5: `omarchy plugin validate on the built package` → valid
+- 4: `node tests/run.js after the diff review` → 126 passed, with a home ending in a space and a registry called sha256
+- 4: `tests/state/run.sh after the diff review` → 26 of 26 pass
+- 4: `offscreen view run, 170 pixels and a wrapped error` → only the fixed parts remain, no overflow from the log
 
 ## Review triage
 
@@ -208,3 +212,8 @@ None yet.
 - codex-plan r1 F4 closing the menu twice loses an unseen error => fixed (plan/2026-12-30-38-correctness-fixes.md)
 - codex-plan r1 F5 a click still selects the disabled Image row => fixed (plan/2026-12-30-38-correctness-fixes.md)
 - codex-plan r1 F6 two line references are wrong or missing => fixed (plan/2026-12-30-38-correctness-fixes.md)
+- codex-diff r1: 4 findings
+- codex-diff r1 F1 a home directory ending in a space passes the path check without its space => fixed (Model.js)
+- codex-diff r1 F2 an image from a registry host called sha256 is taken for a bare digest => fixed (Model.js)
+- codex-diff r1 F3 the floor of 120 makes the view taller than a very short screen => fixed (DistroboxView.qml)
+- codex-diff r1 F4 each section lookup collects every match, slow in a huge file => fixed (Model.js)

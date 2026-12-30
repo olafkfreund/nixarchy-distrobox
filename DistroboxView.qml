@@ -77,11 +77,11 @@ FocusScope {
   // 0 means "unbounded".
   property int availableHeight: 0
 
-  // A floor so a very short screen still shows something. The menu takes all
+  // On a very short screen the title and the footer come first. The menu takes all
   // its host gives; the bar popup stays a popup on a tall screen.
   readonly property int availableContent: {
     if (root.availableHeight <= 0) return Style.space(520)
-    var room = Math.max(Style.space(120), root.availableHeight - root.fixedChrome)
+    var room = Math.max(0, root.availableHeight - root.fixedChrome)
     return root.large ? room : Math.min(Style.space(520), room)
   }
 

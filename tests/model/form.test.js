@@ -200,7 +200,7 @@ test("a comma in volumes or engine flags is refused on distrobox 2.0.0 only", ()
 test("a ~ path is checked again once it is expanded", () => {
   const at = (over, home) => Model.validateForm(form(over), [], "", home).errors
   const good = "/home/user"
-  for (const home of ["/home/a user", "/home/a:b", "/home/a\"b", "/home/$(id)", "/home/a;b", "/home/ü"]) {
+  for (const home of ["/home/user ", "/home/a user", "/home/a:b", "/home/a\"b", "/home/$(id)", "/home/a;b", "/home/ü"]) {
     ok(at({ home: "~/x" }, home).home.indexOf("~ is ") === 0, home)
     ok(at({ volumes: "~/x:/x" }, home).volumes.indexOf("~ is ") === 0, home)
     ok(at({ volumes: "/a:/b /x:~/x" }, home).volumes.indexOf("~ is ") === 0, home)
