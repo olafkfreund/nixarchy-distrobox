@@ -195,6 +195,9 @@ None yet.
 - O8: `offscreen view run` → the error of a stray line is on the Start from row
 - O9: `offscreen view run` → view 400 of 400 pixels, last form field inside
 - O10: `offscreen view run` → Down, Up and a click do not select Image while cloning
+- 5: `nix flake check` → passes
+- 5: `nix flake check --all-systems --no-build` → passes
+- 5: `omarchy plugin validate on the built package` → valid
 
 ## Review triage
 
