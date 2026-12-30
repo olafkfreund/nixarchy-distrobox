@@ -69,13 +69,22 @@ Singleton {
   property string pendingVerb: ""
   // Follow-up commands of a multi-step action (restart = stop, then start).
   property var queue: []
+  // A delete's first step prints the container's ID; anything but this one
+  // drops the rest of the queue. Empty for every other command.
+  property string expectId: ""
+  readonly property bool processRunning: actionProcess.running || streamProcess.running
   readonly property bool mutating: actionProcess.running || streaming || queue.length > 0
 
-  // Set by cancel(), consumed by the very next exit handler. SIGTERM gives a
-  // non-zero code, so without this a deliberate cancel would report itself as
-  // "failed (exit 15)". It cannot wedge anything: the lock stays derived, and
-  // whichever exit runs next clears this whether it set it or not.
+  // Set by cancel() while the command it stopped is still exiting. SIGTERM
+  // gives a non-zero code, so without this a deliberate cancel would report
+  // itself as "failed (exit 15)". The exit clears it, and so does starting
+  // anything: left set, it would hide the next failure.
   property bool cancelling: false
+
+  // Goes up when an operation starts or is cancelled. The next step of a
+  // restart or an upgrade-all waits one tick; it runs only if this has not
+  // moved meanwhile, so a cancel between two steps ends the operation.
+  property int opId: 0
 
   // --------------------------------------------------------------- stream
 
@@ -96,6 +105,7 @@ Singleton {
     if (listProcess.running) return
     root.loading = true
     root.polls += 1
+    listProcess.engine = root.engine
     listProcess.command = Model.listArgv(root.engine)
     listProcess.running = true
   }
@@ -125,7 +135,19 @@ Singleton {
     root.rawBoxes = []
     root.homes = ({})
     root.homesKey = ""
+    root.everLoaded = false
     if (root.active || root.background) root.refresh()
+  }
+
+  // True when a query was started for an engine that is no longer selected.
+  // Its answer is about other boxes, so the caller drops it: shown under this
+  // engine, a delete could hit a box of the same name. The switch could not
+  // start its own query while this one ran, so ask again now.
+  function stale(proc) {
+    if (proc.engine === root.engine) return false
+    root.homesKey = ""
+    if (root.active || root.background) Qt.callLater(root.refresh)
+    return true
   }
 
   // Homes are one inspect per change of the set of boxes, never per poll.
@@ -135,6 +157,7 @@ Singleton {
     root.homesKey = key
     var argv = Model.inspectHomesArgv(root.engine, names)
     if (!argv) { root.homes = ({}); return }
+    homesProcess.engine = root.engine
     homesProcess.command = argv
     homesProcess.running = true
   }
@@ -175,32 +198,77 @@ Singleton {
   // Skipped silently when the pid is not yet assigned; the SIGTERM still
   // happens.
   function killGroup(proc) {
-    var argv = Model.killGroupArgv(proc.processId)
+    var argv = Model.killGroupArgv(proc.processId, "TERM")
     if (!argv || killProcess.running) return
     killProcess.command = argv
     killProcess.running = true
+  }
+
+  // TERM can be ignored, and then the lock would be held for as long as the
+  // command likes. Started by cancel(), stopped by the exit it waits for, so
+  // it only fires on the very process that was cancelled.
+  property int killDelayMs: 10000
+  Timer {
+    id: killTimer
+    property var proc: null
+    property var pid: null
+    property string label: ""
+    property bool forced: false
+    interval: root.killDelayMs
+    onTriggered: root.forceKill()
+  }
+
+  function forceKill() {
+    var argv = Model.killGroupArgv(killTimer.pid, "KILL")
+    if (!argv || !killTimer.proc.running || killTimer.proc.processId !== killTimer.pid) return
+    killTimer.forced = true
+    forceKillProcess.command = argv
+    forceKillProcess.running = true
+    root.lastError = killTimer.label + " did not stop — killing it, K tries again"
+  }
+
+  // Every exit handler starts here. Only the exit proves the kill worked.
+  function killSettled() {
+    killTimer.stop()
+    if (killTimer.forced) root.lastError = killTimer.label + " did not stop, so it was killed"
+    killTimer.forced = false
   }
 
   function cancel() {
     var target = Model.cancelTarget(root.mutating, root.streaming, root.streamTitle,
                                     root.pendingVerb, root.pendingName)
     if (!target) return false
+    if (root.cancelling) {
+      // Already asked to stop. Only a kill that did not work is repeated.
+      if (killTimer.forced) root.forceKill()
+      return true
+    }
+    root.opId += 1
     root.cancelling = true
     root.queue = []
     root.streamQueue = []
     root.streamAll = false
+    root.lastError = target.label + " cancelled"
+    if (target.process === "stream") root.appendLog("── cancelled")
+    // Asked of the processes, not of `processRunning`: Quickshell announces a
+    // start one event-loop turn late, so the binding can miss a new command.
+    if (!actionProcess.running && !streamProcess.running) {
+      // Between two steps: no exit is coming to finish this.
+      root.cancelling = false
+      root.pendingVerb = ""
+      root.pendingName = ""
+      if (root.active || root.background) root.refresh()
+      return true
+    }
+    killTimer.proc = target.process === "stream" ? streamProcess : actionProcess
+    killTimer.pid = killTimer.proc.processId
+    killTimer.label = target.label
+    killTimer.restart()
     // The group first, then the process itself. `running = false` SIGTERMs
     // only what we spawned, which is the head of a bash chain; the group
     // signal is what reaches the engine at the end of it.
-    if (target.process === "stream") {
-      root.appendLog("── cancelled")
-      root.killGroup(streamProcess)
-      streamProcess.running = false
-    } else {
-      root.killGroup(actionProcess)
-      actionProcess.running = false
-    }
-    root.lastError = target.label + " cancelled"
+    root.killGroup(killTimer.proc)
+    killTimer.proc.running = false
     return true
   }
 
@@ -234,8 +302,11 @@ Singleton {
     if (!argvs || argvs.length === 0 || !argvs[0]) return false
     for (var i = 0; i < argvs.length; i++) if (!argvs[i]) return false
     root.lastError = ""
+    root.opId += 1
+    root.cancelling = false
     root.pendingVerb = verb
     root.pendingName = name || ""
+    root.expectId = ""
     root.queue = argvs.slice(1)
     root.launch(actionProcess, argvs[0])
     return true
@@ -243,7 +314,23 @@ Singleton {
 
   function start(name) { return known(name) && run([Model.startArgv(root.engine, name)], "starting", name) }
   function stop(name) { return known(name) && run([Model.stopArgv(root.engine, [name])], "stopping", name) }
-  function remove(name) { return known(name) && run([Model.removeArgv(root.engine, name)], "deleting", name) }
+
+  // `id` and `engine` are those of the box the question was about. The name
+  // alone is not enough: it can mean another box by the time of the answer.
+  function remove(name, id, engine) {
+    if (engine !== root.engine) {
+      root.lastError = "The engine changed since you were asked; nothing was deleted"
+      return false
+    }
+    if (!known(name)) return false
+    if (!id) {
+      root.lastError = "Cannot tell which " + name + " to delete; nothing was deleted"
+      return false
+    }
+    if (!run([Model.inspectIdArgv(root.engine, name), Model.removeArgv(root.engine, name)], "deleting", name)) return false
+    root.expectId = id
+    return true
+  }
 
   function restart(name) {
     if (!known(name)) return false
@@ -251,7 +338,12 @@ Singleton {
     return argvs ? run(argvs, "restarting", name) : false
   }
 
-  function stopAll() {
+  // With an engine: refused if that is no longer the one selected.
+  function stopAll(engine) {
+    if (engine && engine !== root.engine) {
+      root.lastError = "The engine changed since you were asked; nothing was stopped"
+      return false
+    }
     if (root.mutating) { root.lastError = root.busyText(); return false }
     var names = []
     for (var i = 0; i < root.boxes.length; i++) if (root.boxes[i].up) names.push(root.boxes[i].name)
@@ -263,6 +355,8 @@ Singleton {
     if (root.mutating) { root.lastError = root.busyText(); return false }
     if (!argv) return false
     root.lastError = ""
+    root.opId += 1
+    root.cancelling = false
     root.streamTitle = title
     root.streamName = name || ""
     root.streamExit = -1
@@ -299,7 +393,9 @@ Singleton {
     root.streamResults = results
     root.appendLog("── " + root.streamName + ": exit " + code)
     if (root.streamQueue.length > 0) {
+      var op = root.opId
       Qt.callLater(function() {
+        if (op !== root.opId) return
         var next = root.streamQueue[0]
         root.streamName = next.name
         root.appendLog("── " + next.name)
@@ -371,11 +467,13 @@ Singleton {
 
   Process {
     id: listProcess
+    property string engine: ""
     stdout: StdioCollector { id: listOut; waitForEnd: true }
     stderr: StdioCollector { id: listErr; waitForEnd: true }
 
     onExited: function(code) {
       root.loading = false
+      if (root.stale(listProcess)) return
       root.everLoaded = true
       if (code !== 0) {
         root.reachable = false
@@ -395,8 +493,10 @@ Singleton {
 
   Process {
     id: homesProcess
+    property string engine: ""
     stdout: StdioCollector { id: homesOut; waitForEnd: true }
     onExited: function(code) {
+      if (root.stale(homesProcess)) return
       // A box removed between list and inspect makes inspect fail, but it
       // still prints the others; take what came back.
       root.homes = Model.parseHomes(homesOut.text)
@@ -405,9 +505,11 @@ Singleton {
 
   Process {
     id: actionProcess
+    stdout: StdioCollector { id: actionOut; waitForEnd: true }
     stderr: StdioCollector { id: actionErr; waitForEnd: true }
 
     onExited: function(code) {
+      root.killSettled()
       var cancelled = root.cancelling
       root.cancelling = false
       if (root.queue.length === 0 || code !== 0) root.clearBusyNotice()
@@ -415,11 +517,19 @@ Singleton {
         root.lastError = Model.errorText(actionErr.text) || (root.pendingVerb + " failed (exit " + code + ")")
         root.queue = []
       }
+      var expected = root.expectId
+      root.expectId = ""
+      if (code === 0 && !cancelled && expected && !Model.sameContainer(actionOut.text, expected)) {
+        root.lastError = root.pendingName + " was replaced since you were asked; nothing was deleted"
+        root.queue = []
+      }
       if (root.queue.length > 0) {
         // Started on the next tick, not from inside this process's own exit.
         // The queue is only consumed in the same synchronous step that starts
         // the next command, so `mutating` never drops between the two.
+        var op = root.opId
         Qt.callLater(function() {
+          if (op !== root.opId) return
           var next = root.queue[0]
           root.queue = root.queue.slice(1)
           root.launch(actionProcess, next)
@@ -438,6 +548,7 @@ Singleton {
     stderr: SplitParser { onRead: function(line) { root.appendLog(line) } }
 
     onExited: function(code) {
+      root.killSettled()
       var wasCancelled = root.cancelling
       root.cancelling = false
       if (root.streamAll && !wasCancelled) { root.upgradeAllStep(code); return }
@@ -468,6 +579,8 @@ Singleton {
 
   // Fire-and-forget, like copyProcess: cancel() must never wait on it.
   Process { id: killProcess }
+  // Its own process: the TERM one could still be busy.
+  Process { id: forceKillProcess }
 
   // The user's own templates (#8). Read and parsed here, never handed to
   // distrobox; a missing file is simply no templates.

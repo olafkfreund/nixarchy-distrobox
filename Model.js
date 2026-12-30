@@ -253,6 +253,8 @@ function normalizeBox(raw, homes, hostHome) {
   var image = sanitize(raw && raw.Image, 160)
   return {
     id: shortId(raw && raw.ID),
+    // Untruncated: what a delete compares, so it only removes this container.
+    fullId: trim(raw && raw.ID),
     name: name,
     image: image,
     shortImage: shortImage(image),
@@ -514,12 +516,14 @@ function errorText(raw) {
 // process Quickshell spawns otherwise shares the SHELL's group, and signalling
 // that would kill the shell and every other plugin's helpers.
 //
-// Null unless the pid is a positive integer -- `kill -- -0` would signal the
-// caller's own group, which is exactly the accident this prevents.
-function killGroupArgv(pid) {
+// Null unless the pid is an integer above 1 -- `kill -- -0` would signal the
+// caller's own group and `-1` every process of the user, which is exactly the
+// accident this prevents. TERM asks; KILL is for a command that ignored it.
+function killGroupArgv(pid, signal) {
   var n = Number(pid)
-  if (!isFinite(n) || Math.floor(n) !== n || n <= 0) return null
-  return ["kill", "-TERM", "--", "-" + String(n)]
+  if (!isFinite(n) || Math.floor(n) !== n || n < 2) return null
+  if (signal !== "TERM" && signal !== "KILL") return null
+  return ["kill", "-" + signal, "--", "-" + String(n)]
 }
 
 // Run a command in its own session, so cancelling it can reach everything it
@@ -556,6 +560,19 @@ function cancelTarget(mutating, streaming, streamTitle, pendingVerb, pendingName
   var verb = trim(pendingVerb)
   var name = trim(pendingName)
   return { process: "action", label: name ? verb + " " + name : verb }
+}
+
+// ---------------------------------------------------------------- keyboard
+
+// Who gets the keys. A question covers everything and the shortcut sheet
+// covers the screen, so neither may let a key through to what it hides: Enter
+// on "Cancel" once submitted the form behind it. filterHeld says the filter
+// had the keyboard before one of them opened.
+function keyOwner(mode, confirmOpen, helpOpen, filterHeld) {
+  if (confirmOpen) return "confirm"
+  if (helpOpen) return "sheet"
+  if (mode !== "list") return mode
+  return filterHeld ? "filter" : "list"
 }
 
 // ---------------------------------------------------------------- settings
@@ -655,6 +672,18 @@ function stopArgv(engine, names) {
 function restartArgvs(engine, name) {
   if (!isBoxName(name)) return null
   return [stopArgv(engine, [name]), startArgv(engine, name)]
+}
+
+// A name can come to mean another container while a delete question is open, so
+// a delete first asks which container has the name now. Detached like the
+// delete itself: it runs under the same lock and a cancel signals its group.
+function inspectIdArgv(engine, name) {
+  if (!isBoxName(name)) return null
+  return detached([engineFor(engine), "inspect", "--type", "container", "--format", "{{.Id}}", name])
+}
+
+function sameContainer(output, id) {
+  return trim(id) !== "" && trim(output) === trim(id)
 }
 
 // --force already makes distrobox rm non-interactive. No --rm-home: the box's

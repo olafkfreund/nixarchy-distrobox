@@ -107,6 +107,20 @@ FocusScope {
   // Which button is selected: 0 Cancel, 1 the destructive one.
   property int confirmIndex: 0
   property bool helpOpen: false
+  // The filter had the keyboard when a question or the sheet opened over it.
+  property bool filterHeld: false
+  readonly property string keyOwner: Model.keyOwner(mode, confirmOpen, helpOpen, filterHeld)
+
+  onConfirmOpenChanged: root.overlayChanged()
+  onHelpOpenChanged: root.overlayChanged()
+
+  // Opening takes the keyboard at once, so not one key reaches what is behind.
+  function overlayChanged() {
+    if (root.confirmOpen || root.helpOpen) {
+      if (filterField.activeFocus) root.filterHeld = true
+      root.focusForMode()
+    } else Qt.callLater(root.focusForMode)
+  }
 
   property int cursorIndex: 0
   // The box the cursor is on, remembered separately from the row number: the
@@ -150,21 +164,27 @@ FocusScope {
     DistroboxState.lastError = ""
     helpOpen = false
     closeConfirm()
+    filterHeld = false
     Qt.callLater(root.focusForMode)
   }
 
-  // Deferred, and decided by the mode at the time it runs, so an open that
-  // lands straight in the form (IPC create) keeps the form's focus.
+  // Decided by the state at the time it runs, so an open that lands straight
+  // in the form (IPC create) keeps the form's focus. Not from the keyOwner
+  // binding, which may not have caught up inside a change handler.
   function focusForMode() {
-    if (root.mode === "log") logView.forceActiveFocus()
-    else if (root.mode === "snippet") snippetView.forceActiveFocus()
-    else if (root.mode === "form") createForm.focusCurrent()
+    var owner = Model.keyOwner(root.mode, root.confirmOpen, root.helpOpen, root.filterHeld)
+    if (owner === "confirm") keyRoot.forceActiveFocus()
+    else if (owner === "log") logView.forceActiveFocus()
+    else if (owner === "snippet") snippetView.forceActiveFocus()
+    else if (owner === "form") createForm.focusCurrent()
+    else if (owner === "filter") { root.filterHeld = false; filterField.forceActiveFocus() }
     else keyCatcher.forceActiveFocus()
   }
 
   function setMode(next) {
     root.mode = next
     root.helpOpen = false
+    root.filterHeld = false
     Qt.callLater(root.focusForMode)
   }
 
@@ -172,6 +192,8 @@ FocusScope {
   function openForm() {
     root.mode = "form"
     root.helpOpen = false
+    root.filterHeld = false
+    root.closeConfirm()
     createForm.start()
   }
 
@@ -257,14 +279,17 @@ FocusScope {
   function askRemove(box) {
     if (DistroboxState.mutating) { DistroboxState.lastError = DistroboxState.busyText(); return }
     var name = box.name
-    ask(function() { DistroboxState.remove(name) }, Model.removeMessage(box, DistroboxState.hostHome), "Delete")
+    var id = box.fullId
+    var engine = DistroboxState.engine
+    ask(function() { DistroboxState.remove(name, id, engine) }, Model.removeMessage(box, DistroboxState.hostHome), "Delete")
   }
 
   function askStopAll() {
     if (DistroboxState.mutating) { DistroboxState.lastError = DistroboxState.busyText(); return }
     var running = DistroboxState.counts.running
     if (running === 0) return
-    ask(function() { DistroboxState.stopAll() }, Model.stopAllMessage(running), "Stop all")
+    var engine = DistroboxState.engine
+    ask(function() { DistroboxState.stopAll(engine) }, Model.stopAllMessage(running), "Stop all")
   }
 
   function closeConfirm() {
@@ -339,27 +364,29 @@ FocusScope {
 
   // ----------------------------------------------------------------- view
 
-  // The confirmation lives outside PanelKeyCatcher on purpose: the catcher
-  // goes `blocked` while a question is open, so the unhandled key bubbles
-  // out to here and the dialog answers it.
+  // The confirmation lives outside PanelKeyCatcher on purpose: while a question
+  // is open this item has the keyboard, the dialog answers, and no key gets
+  // past it.
   Item {
     id: keyRoot
     anchors.fill: parent
 
     Keys.onPressed: function(event) {
       if (!root.confirmOpen) return
-      if (confirmDialog.handleKey(event)) event.accepted = true
+      confirmDialog.handleKey(event)
+      event.accepted = true
     }
 
     PanelKeyCatcher {
       id: keyCatcher
       anchors.fill: parent
-      blocked: filterField.activeFocus || root.confirmOpen || root.mode !== "list"
+      blocked: filterField.activeFocus || root.confirmOpen
+        || (root.mode !== "list" && !root.helpOpen)
 
       // KeyboardPanel focuses this catcher when the popup opens, on its own
-      // schedule. Outside the list, send the keyboard on to whatever owns it,
-      // so an IPC create that opens straight into the form keeps the form.
-      onActiveFocusChanged: if (activeFocus && root.mode !== "list") Qt.callLater(root.focusForMode)
+      // schedule. When something else owns the keyboard, send it on, so an IPC
+      // create that opens straight into the form keeps the form.
+      onActiveFocusChanged: if (activeFocus && root.keyOwner !== "list" && root.keyOwner !== "sheet") Qt.callLater(root.focusForMode)
 
       onMoveRequested: function(dx, dy) {
         if (root.helpOpen) { if (dy !== 0) helpSheet.scroll(dy); return }
@@ -374,7 +401,7 @@ FocusScope {
         if (root.helpOpen) root.helpOpen = false
         else root.closeRequested()
       }
-      onTabRequested: function(direction) { root.switchPanelRequested(direction) }
+      onTabRequested: function(direction) { if (!root.helpOpen) root.switchPanelRequested(direction) }
       onTextKey: function(text) { root.handleTextKey(text) }
 
       Column {
@@ -488,6 +515,7 @@ FocusScope {
 
         CreateForm {
           id: createForm
+          keyboardHeld: root.confirmOpen || root.helpOpen
           fontRow: root.fontRow
           fontLabel: root.fontLabel
           fontIcon: root.fontIcon
@@ -770,22 +798,18 @@ FocusScope {
       z: 10
       visible: root.confirmOpen
 
-      // Called by keyRoot, which gets the key because PanelKeyCatcher goes
-      // `blocked` while a question is open.
+      // Called by keyRoot, which has the keyboard while a question is open.
       function handleKey(event) {
-        if (!root.confirmOpen) return false
-        if (event.key === Qt.Key_Escape) { root.closeConfirm(); return true }
+        if (event.key === Qt.Key_Escape) { root.closeConfirm(); return }
         if (event.key === Qt.Key_Left || event.key === Qt.Key_Right
             || event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
           root.confirmIndex = root.confirmIndex === 0 ? 1 : 0
-          return true
+          return
         }
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
           if (root.confirmIndex === 0) root.closeConfirm()
           else root.confirmAccepted()
-          return true
         }
-        return false
       }
 
       Rectangle {

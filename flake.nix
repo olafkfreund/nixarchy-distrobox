@@ -128,6 +128,20 @@
 
               touch "$out"
             '';
+
+          # DistroboxState.qml itself, headless, with fake engine commands.
+          state = pkgs.runCommand "nixarchy-distrobox-state"
+            { nativeBuildInputs = [ pkgs.quickshell pkgs.util-linux ]; }
+            ''
+              cp -r ${./tests} tests
+              chmod -R u+w tests
+              cp ${./Model.js} Model.js
+              cp ${./DistroboxState.qml} DistroboxState.qml
+              cp ${./qmldir} qmldir
+              patchShebangs tests/state
+              tests/state/run.sh
+              touch "$out"
+            '';
         });
     };
 }

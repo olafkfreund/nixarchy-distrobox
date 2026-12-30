@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# DistroboxState.qml run headless under Quickshell, with fake podman, docker,
+# distrobox and kill commands. One fresh shell per scenario.
+#
+#   tests/state/run.sh              every scenario
+#   tests/state/run.sh basic ...    only these
+set -uo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+root=$(cd "$here/../.." && pwd)
+work=$(mktemp -d) || exit 1
+trap 'rm -rf "$work"' EXIT
+
+scenarios=("$@")
+if [ ${#scenarios[@]} -eq 0 ]; then
+  scenarios=(basic engine-switch stale-homes gap-upgrade gap-restart cancel-at-start
+    stubborn kill-fails no-late-kill delete-same delete-replaced delete-no-id delete-engine-changed)
+fi
+
+mkdir -p "$work/config" "$work/run"
+chmod 700 "$work/run"
+cp "$root/Model.js" "$root/DistroboxState.qml" "$root/qmldir" "$here/shell.qml" "$work/config/"
+
+REAL_KILL=$(type -P kill)
+export REAL_KILL FAKE_LOG="$work/log" QT_QPA_PLATFORM=offscreen
+export HOME="$work" XDG_RUNTIME_DIR="$work/run" LC_ALL=C.UTF-8
+unset WAYLAND_DISPLAY DISPLAY DBX_NON_INTERACTIVE
+
+failed=0
+problem() { echo "  $1"; ok=0; }
+ran() { [ "$(grep -cxF -- "$1" "$FAKE_LOG")" -eq "$2" ] || problem "expected $2 of: $1"; }
+never() { ! grep -qE -- "$1" "$FAKE_LOG" || problem "must not run: $1"; }
+
+for scenario in "${scenarios[@]}"; do
+  ok=1
+  : > "$FAKE_LOG"
+  out=$(SCENARIO=$scenario PATH="$here/bin:$PATH" timeout 20 qs -p "$work/config" 2>&1)
+  code=$?
+  [ $code -eq 0 ] || problem "qs exited with $code"
+  grep -q 'RESULT pass' <<< "$out" || problem "$(grep -E 'RESULT|WARN|ERROR' <<< "$out" || echo "$out")"
+  if grep -E 'TypeError|ReferenceError' <<< "$out"; then problem "script error above"; fi
+
+  case "$scenario" in
+  basic)
+    ran "distrobox enter --name shared -T -- true" 1
+    ran "distrobox stop --yes shared" 1
+    ;;
+  gap-upgrade)
+    ran "distrobox upgrade bad-a" 2
+    ran "distrobox upgrade z" 1
+    ;;
+  gap-restart)
+    ran "distrobox stop --yes a" 1
+    never '^distrobox enter --name a '
+    ;;
+  cancel-at-start) never '^distrobox upgrade z' ;;
+  stubborn | kill-fails)
+    child=$(sed -n 's/^child //p' "$FAKE_LOG")
+    if [ -z "$child" ]; then problem "the stubborn command never ran"
+    elif "$REAL_KILL" -0 "$child" 2> /dev/null; then
+      problem "its child survived"
+      "$REAL_KILL" -KILL "$child"
+    fi
+    ;;
+  no-late-kill) never '^kill -KILL' ;;
+  delete-same) ran "distrobox rm --force shared" 1 ;;
+  delete-replaced | delete-no-id) never '^distrobox rm' ;;
+  delete-engine-changed) never '^distrobox rm|^[a-z]+ inspect .*[iI][dD]\}\}' ;;
+  esac
+
+  if [ $ok -eq 1 ]; then echo "pass $scenario"
+  else
+    echo "FAIL $scenario"
+    failed=$((failed + 1))
+  fi
+done
+
+[ $failed -eq 0 ]
