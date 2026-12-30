@@ -1410,7 +1410,7 @@ function sectionToForm(name, lines) {
   var seen = {}
   var cumulative = {}
   for (var i = 0; i < lines.length; i++) {
-    var key = lines[i].key
+    var key = lines[i].key === "volumes" ? "volume" : lines[i].key
     var value = lines[i].value
     if (ASSEMBLE_REFUSED[key]) { refused.push(ASSEMBLE_REFUSED[key]); continue }
     if (key === "name") { notes.push("name= is ignored; the section name is the box name"); continue }
