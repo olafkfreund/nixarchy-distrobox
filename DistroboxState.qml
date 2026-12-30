@@ -39,7 +39,7 @@ Singleton {
 
   function acquire(kind) {
     if (kind === "bar") bars += 1
-    else views += 1
+    else { views += 1; checkVersion() }
   }
 
   function release(kind) {
@@ -62,6 +62,23 @@ Singleton {
   // How many list queries have run: the `status` hook reports it, so "does it
   // poll while closed" can be measured from outside rather than assumed.
   property int polls: 0
+
+  // ------------------------------------------------------------- version
+
+  // distrobox's own number, or "" when it cannot be read. Asked at load and
+  // whenever a surface opens, so an upgrade is noticed.
+  property string version: ""
+  // Not versionProcess.running: that is announced one event-loop turn late.
+  property bool versionChecking: false
+
+  function checkVersion() {
+    if (root.versionChecking) return
+    root.versionChecking = true
+    versionProcess.command = Model.versionArgv(root.engine)
+    versionProcess.running = true
+  }
+
+  Component.onCompleted: checkVersion()
 
   // ------------------------------------------------------------ the lock
 
@@ -97,6 +114,8 @@ Singleton {
   property var streamQueue: []
   property var streamResults: []
   property bool streamAll: false
+  // The box being upgraded was not there: distrobox asked whether to create it.
+  property bool streamGone: false
   readonly property bool streaming: streamProcess.running || streamQueue.length > 0
 
   // -------------------------------------------------------------- refresh
@@ -361,6 +380,7 @@ Singleton {
     root.streamName = name || ""
     root.streamExit = -1
     root.log = ["$ " + title]
+    root.streamGone = false
     root.launch(streamProcess, argv)
     return true
   }
@@ -380,7 +400,12 @@ Singleton {
   }
 
   function create(form) {
-    var argv = Model.createArgv(form, root.engine, root.boxes, root.hostHome)
+    // An answer still on its way is not an unknown version.
+    if (root.versionChecking) {
+      root.lastError = "Still checking the distrobox version; try again"
+      return false
+    }
+    var argv = Model.createArgv(form, root.engine, root.boxes, root.hostHome, root.version)
     return startStream(argv, Model.formSummary(form), form ? String(form.name) : "")
   }
 
@@ -399,6 +424,7 @@ Singleton {
         var next = root.streamQueue[0]
         root.streamName = next.name
         root.appendLog("── " + next.name)
+        root.streamGone = false
         root.launch(streamProcess, next.argv)
         root.streamQueue = root.streamQueue.slice(1)
       })
@@ -451,6 +477,7 @@ Singleton {
     return JSON.stringify({
       instance: root.instanceId,
       engine: root.engine,
+      version: root.version,
       bars: root.bars,
       views: root.views,
       polls: root.polls,
@@ -504,6 +531,15 @@ Singleton {
   }
 
   Process {
+    id: versionProcess
+    stdout: StdioCollector { id: versionOut; waitForEnd: true }
+    onExited: function(code) {
+      root.version = code === 0 ? Model.parseVersion(versionOut.text) : ""
+      root.versionChecking = false
+    }
+  }
+
+  Process {
     id: actionProcess
     stdout: StdioCollector { id: actionOut; waitForEnd: true }
     stderr: StdioCollector { id: actionErr; waitForEnd: true }
@@ -513,8 +549,13 @@ Singleton {
       var cancelled = root.cancelling
       root.cancelling = false
       if (root.queue.length === 0 || code !== 0) root.clearBusyNotice()
-      if (code !== 0 && !cancelled) {
-        root.lastError = Model.errorText(actionErr.text) || (root.pendingVerb + " failed (exit " + code + ")")
+      // Two failures distrobox can report with exit 0: a box that is not there
+      // (it asked to create one, and got a no), and on 2.0 a refused delete.
+      var starting = root.pendingVerb === "starting" || root.pendingVerb === "restarting"
+      var refused = root.pendingVerb === "deleting" ? Model.deleteRefusal(actionOut.text) : ""
+      if (starting && Model.goneBox(actionErr.text)) refused = root.pendingName + " no longer exists"
+      if ((code !== 0 || refused) && !cancelled) {
+        root.lastError = refused || Model.errorText(actionErr.text) || (root.pendingVerb + " failed (exit " + code + ")")
         root.queue = []
       }
       var expected = root.expectId
@@ -545,13 +586,18 @@ Singleton {
   Process {
     id: streamProcess
     stdout: SplitParser { onRead: function(line) { root.appendLog(line) } }
-    stderr: SplitParser { onRead: function(line) { root.appendLog(line) } }
+    stderr: SplitParser {
+      onRead: function(line) {
+        if (Model.goneBox(line)) root.streamGone = true
+        root.appendLog(line)
+      }
+    }
 
     onExited: function(code) {
       root.killSettled()
       var wasCancelled = root.cancelling
       root.cancelling = false
-      if (root.streamAll && !wasCancelled) { root.upgradeAllStep(code); return }
+      if (root.streamAll && !wasCancelled) { root.upgradeAllStep(root.streamGone && code === 0 ? 1 : code); return }
       root.clearBusyNotice()
       if (wasCancelled) {
         // -1, not the SIGTERM code: LogView renders any code > 0 as a red
@@ -563,7 +609,7 @@ Singleton {
         return
       }
       var creating = root.streamTitle.indexOf("create ") === 0
-      var refusal = creating && code === 0 ? Model.createRefusal(root.log) : ""
+      var refusal = creating ? Model.createRefusal(root.log) : root.streamGone ? root.streamName + " no longer exists" : ""
       var failed = code !== 0 || refusal !== ""
       root.streamExit = failed && code === 0 ? 1 : code
       root.appendLog("── exit " + code + " · " + (failed ? "failed" : "done"))

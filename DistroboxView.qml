@@ -526,6 +526,7 @@ FocusScope {
           width: parent.width
           height: visible ? implicitHeight : 0
           boxes: DistroboxState.boxes
+          version: DistroboxState.version
           fileTemplates: DistroboxState.userTemplates
           foreground: root.foreground
           fontFamily: root.fontFamily

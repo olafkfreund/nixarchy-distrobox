@@ -14,7 +14,9 @@ trap 'rm -rf "$work"' EXIT
 scenarios=("$@")
 if [ ${#scenarios[@]} -eq 0 ]; then
   scenarios=(basic engine-switch stale-homes gap-upgrade gap-restart cancel-at-start
-    stubborn kill-fails no-late-kill delete-same delete-replaced delete-no-id delete-engine-changed)
+    stubborn kill-fails no-late-kill delete-same delete-replaced delete-no-id delete-engine-changed
+    version-1 version-2 delete-refused create-taken-1 create-taken-2
+    gone-start gone-restart gone-upgrade gone-upgrade-all comma-early comma-unknown)
 fi
 
 mkdir -p "$work/config" "$work/run"
@@ -23,7 +25,7 @@ cp "$root/Model.js" "$root/DistroboxState.qml" "$root/qmldir" "$here/shell.qml" 
 
 REAL_KILL=$(type -P kill)
 export REAL_KILL FAKE_LOG="$work/log" QT_QPA_PLATFORM=offscreen
-export HOME="$work" XDG_RUNTIME_DIR="$work/run" LC_ALL=C.UTF-8
+export FIXTURES="$root/tests/fixtures" HOME="$work" XDG_RUNTIME_DIR="$work/run" LC_ALL=C.UTF-8
 unset WAYLAND_DISPLAY DISPLAY DBX_NON_INTERACTIVE
 
 failed=0
@@ -63,6 +65,20 @@ for scenario in "${scenarios[@]}"; do
     fi
     ;;
   no-late-kill) never '^kill -KILL' ;;
+  delete-refused) ran "distrobox rm --force shared" 1 ;;
+  create-taken-*) ran "distrobox create --yes --name t1 --image quay.io/a/b:1" 1 ;;
+  gone-start) ran "distrobox enter --name gone -T -- true" 1 ;;
+  gone-restart)
+    ran "distrobox stop --yes gone" 1
+    ran "distrobox enter --name gone -T -- true" 1
+    ;;
+  gone-upgrade) ran "distrobox upgrade gone" 1 ;;
+  gone-upgrade-all)
+    ran "distrobox upgrade gone" 1
+    ran "distrobox upgrade z" 1
+    ;;
+  comma-early) never '^distrobox create' ;;
+  comma-unknown) ran "distrobox create --yes --name t1 --image quay.io/a/b:1 --volume /a:/b:ro,z" 1 ;;
   delete-same) ran "distrobox rm --force shared" 1 ;;
   delete-replaced | delete-no-id) never '^distrobox rm' ;;
   delete-engine-changed) never '^distrobox rm|^[a-z]+ inspect .*[iI][dD]\}\}' ;;

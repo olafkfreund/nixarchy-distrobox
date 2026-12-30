@@ -19,6 +19,7 @@ FocusScope {
   id: root
 
   property var boxes: []
+  property string version: ""
   // The user's own templates from the assemble file (#8), after the built-ins.
   property var fileTemplates: []
   property color foreground: Commons.Color.foreground
@@ -64,7 +65,7 @@ FocusScope {
 
   readonly property var fields: Model.visibleFields(advanced)
   readonly property var current: fieldIndex >= 0 && fieldIndex < fields.length ? fields[fieldIndex] : null
-  readonly property var check: Model.validateForm(form, boxes)
+  readonly property var check: Model.validateForm(form, boxes, version)
   readonly property var stoppedNames: Model.stoppedBoxNames(boxes)
   readonly property var imageChoices: Model.imagesMatching(form.image === Model.DEFAULT_IMAGE ? "" : form.image).slice(0, 6)
   readonly property var templateChoices: Model.templateChoices(templateFilter, fileTemplates)
@@ -175,6 +176,12 @@ FocusScope {
         return
       }
       root.form = Model.applyFileTemplate(root.form, choice)
+      // A comma that this distrobox cannot take sits behind Advanced: show it
+      // now, not only after a submit.
+      if (root.check.errors.volumes || root.check.errors.additionalFlags) {
+        root.advanced = true
+        root.touched = Object.assign({}, root.touched, { volumes: true, additionalFlags: true })
+      }
     } else {
       root.form = Model.applyTemplate(root.form, choice.id)
     }
