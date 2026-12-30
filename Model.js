@@ -1366,11 +1366,12 @@ function parseAssemble(text) {
   return out
 }
 
+// {section, error}. 1.8 creates a box for each of two sections with one name
+// and 2.0 merges them, so there is no right one to pick.
 function assembleSection(parsed, name) {
-  for (var i = 0; i < parsed.sections.length; i++) {
-    if (parsed.sections[i].name === name) return parsed.sections[i]
-  }
-  return null
+  var found = parsed.sections.filter(function(s) { return s.name === name })
+  if (found.length > 1) return { error: "[" + name + "] is in the file twice" }
+  return found.length === 1 ? { section: found[0] } : { error: "" }
 }
 
 // A section's lines with every include=X inlined in place. A section already
@@ -1392,16 +1393,17 @@ function resolveSection(parsed, name) {
       var target = String(l.value).replace(/"/g, "")
       if (chain.indexOf(target) !== -1) return { error: "circular include of [" + target + "]" }
       var inc = assembleSection(parsed, target)
-      if (!inc) return { error: "include [" + target + "] not found" }
-      var sub = expand(inc, chain.concat([target]), depth + 1)
+      if (!inc.section) return { error: inc.error || "include [" + target + "] not found" }
+      if (inc.section.errors.length > 0) return { error: "[" + target + "] " + inc.section.errors[0] }
+      var sub = expand(inc.section, chain.concat([target]), depth + 1)
       if (sub.error) return sub
       result = result.concat(sub.lines)
     }
     return { lines: result }
   }
   var start = assembleSection(parsed, name)
-  if (!start) return { error: "no section [" + name + "]" }
-  return expand(start, [name], 0)
+  if (!start.section) return { error: start.error || "no section [" + name + "]" }
+  return expand(start.section, [name], 0)
 }
 
 function joinHooks(parts) {
@@ -1465,8 +1467,8 @@ function sectionToForm(name, lines) {
 }
 
 // The "Yours" entries: one per section, usable only if it resolves, nothing
-// is refused, and validateForm accepts it (a taken name is judged at create
-// time, against the real list of boxes).
+// is refused, and validateForm accepts it. A taken name and a clone's source
+// are judged by the form, against the real list of boxes.
 function fileTemplates(text) {
   var parsed = parseAssemble(text)
   var out = []
@@ -1476,11 +1478,12 @@ function fileTemplates(text) {
     var mapped = { form: emptyForm(), refused: [], notes: [] }
     if (!isBoxName(s.name)) reasons.push("[" + s.name + "] is not a valid box name")
     var resolved = resolveSection(parsed, s.name)
-    if (resolved.error) reasons.push(resolved.error)
+    if (resolved.error) reasons.unshift(resolved.error)
     else {
       mapped = sectionToForm(s.name, resolved.lines)
       reasons = reasons.concat(mapped.refused)
       var check = validateForm(mapped.form, [])
+      if (isBoxName(mapped.form.clone)) delete check.errors.clone
       for (var k in check.errors) reasons.push(k + ": " + check.errors[k])
     }
     out.push({

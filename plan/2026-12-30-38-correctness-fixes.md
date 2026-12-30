@@ -173,6 +173,9 @@ None yet.
 
 ## Evidence
 
+- 1 red: `node tests/run.js` → 3 failed: clone template, same name twice, broken include
+- 1: `node tests/run.js` → 121 passed
+
 ## Review triage
 
 - codex-plan r1: 6 findings

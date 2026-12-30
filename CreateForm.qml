@@ -165,14 +165,15 @@ FocusScope {
     root.submitted(Object.assign({}, root.form))
   }
 
-  // A comma in a file template that this distrobox cannot take sits behind
-  // Advanced: show it at once, not only after a submit. The version may arrive
+  // What is wrong with a file template only here and now sits behind Advanced:
+  // a comma this distrobox cannot take, a clone whose box is missing or
+  // running. Show it at once, not only after a submit. The version may arrive
   // after the pick.
   function revealTemplateErrors() {
     if (String(root.form.template).indexOf("file:") !== 0) return
-    if (!root.check.errors.volumes && !root.check.errors.additionalFlags) return
+    if (!root.check.errors.volumes && !root.check.errors.additionalFlags && !root.check.errors.clone) return
     root.advanced = true
-    root.touched = Object.assign({}, root.touched, { volumes: true, additionalFlags: true })
+    root.touched = Object.assign({}, root.touched, { volumes: true, additionalFlags: true, clone: true })
   }
 
   // Next tick: `check` has not followed the new version yet.
