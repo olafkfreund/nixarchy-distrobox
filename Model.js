@@ -652,8 +652,14 @@ function engineFor(value) {
 // Every distrobox call starts here. distrobox honours DBX_CONTAINER_MANAGER in
 // enter, stop, rm, create and upgrade; without it, autodetection prefers
 // podman, and a docker user's `x` could delete a podman box of the same name.
+// DBX_NON_INTERACTIVE=0 overrides an inherited 1, with which enter and upgrade
+// create a missing box without asking.
 function dbx(engine) {
-  return ["env", "DBX_CONTAINER_MANAGER=" + engineFor(engine)]
+  return ["env", "DBX_CONTAINER_MANAGER=" + engineFor(engine), "DBX_NON_INTERACTIVE=0"]
+}
+
+function versionArgv(engine) {
+  return dbx(engine).concat(["distrobox", "--version"])
 }
 
 // ---------------------------------------------------------------- commands
