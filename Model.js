@@ -253,6 +253,8 @@ function normalizeBox(raw, homes, hostHome) {
   var image = sanitize(raw && raw.Image, 160)
   return {
     id: shortId(raw && raw.ID),
+    // Untruncated: what a delete compares, so it only removes this container.
+    fullId: trim(raw && raw.ID),
     name: name,
     image: image,
     shortImage: shortImage(image),
@@ -657,6 +659,18 @@ function stopArgv(engine, names) {
 function restartArgvs(engine, name) {
   if (!isBoxName(name)) return null
   return [stopArgv(engine, [name]), startArgv(engine, name)]
+}
+
+// A name can come to mean another container while a delete question is open, so
+// a delete first asks which container has the name now. Detached like the
+// delete itself: it runs under the same lock and a cancel signals its group.
+function inspectIdArgv(engine, name) {
+  if (!isBoxName(name)) return null
+  return detached([engineFor(engine), "inspect", "--type", "container", "--format", "{{.Id}}", name])
+}
+
+function sameContainer(output, id) {
+  return trim(id) !== "" && trim(output) === trim(id)
 }
 
 // --force already makes distrobox rm non-interactive. No --rm-home: the box's

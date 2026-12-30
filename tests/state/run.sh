@@ -14,7 +14,7 @@ trap 'rm -rf "$work"' EXIT
 scenarios=("$@")
 if [ ${#scenarios[@]} -eq 0 ]; then
   scenarios=(basic engine-switch stale-homes gap-upgrade gap-restart cancel-at-start
-    stubborn no-late-kill)
+    stubborn no-late-kill delete-same delete-replaced delete-no-id delete-engine-changed)
 fi
 
 mkdir -p "$work/config" "$work/run"
@@ -62,7 +62,7 @@ for scenario in "${scenarios[@]}"; do
     ;;
   no-late-kill) never '^kill -KILL' ;;
   delete-same) ran "distrobox rm --force shared" 1 ;;
-  delete-replaced) never '^distrobox rm' ;;
+  delete-replaced | delete-no-id) never '^distrobox rm' ;;
   delete-engine-changed) never '^distrobox rm|^[a-z]+ inspect .*[iI][dD]\}\}' ;;
   esac
 

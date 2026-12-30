@@ -194,6 +194,13 @@ ShellRoot {
       })
     },
 
+    "delete-no-id": function() {
+      listed(function() {
+        var ran = DistroboxState.remove("shared", "", "podman")
+        until("idle", 3000, idle, function() { finish(!ran && DistroboxState.lastError ? "" : "not refused") })
+      })
+    },
+
     "delete-engine-changed": function() {
       listed(function() {
         var ran = DistroboxState.remove("shared", DistroboxState.boxes[0].fullId, "docker")

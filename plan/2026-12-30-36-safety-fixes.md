@@ -233,6 +233,10 @@ tests watch added.
 - 4 red: `tests/state/run.sh stubborn` → FAIL; lock still held after the cancel, its child survived
 - 4: `node tests/run.js` → 103 passed, 0 failed
 - 4: `tests/state/run.sh stubborn no-late-kill` → both pass, three runs in a row
+- 5 red: `tests/state/run.sh delete-replaced delete-engine-changed` → both FAIL, not refused
+- 5: `node tests/run.js` → 104 passed, 0 failed
+- 5: `tests/state/run.sh delete-same delete-replaced delete-no-id delete-engine-changed` → all pass, three runs
+- 5: `podman inspect` and `docker inspect` with `{{.Id}}` on a real container → the same 64 characters as `ps`
 
 ## Review triage
 

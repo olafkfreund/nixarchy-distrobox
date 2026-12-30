@@ -69,6 +69,9 @@ Singleton {
   property string pendingVerb: ""
   // Follow-up commands of a multi-step action (restart = stop, then start).
   property var queue: []
+  // A delete's first step prints the container's ID; anything but this one
+  // drops the rest of the queue. Empty for every other command.
+  property string expectId: ""
   readonly property bool processRunning: actionProcess.running || streamProcess.running
   readonly property bool mutating: actionProcess.running || streaming || queue.length > 0
 
@@ -289,6 +292,7 @@ Singleton {
     root.cancelling = false
     root.pendingVerb = verb
     root.pendingName = name || ""
+    root.expectId = ""
     root.queue = argvs.slice(1)
     root.launch(actionProcess, argvs[0])
     return true
@@ -296,7 +300,23 @@ Singleton {
 
   function start(name) { return known(name) && run([Model.startArgv(root.engine, name)], "starting", name) }
   function stop(name) { return known(name) && run([Model.stopArgv(root.engine, [name])], "stopping", name) }
-  function remove(name) { return known(name) && run([Model.removeArgv(root.engine, name)], "deleting", name) }
+
+  // `id` and `engine` are those of the box the question was about. The name
+  // alone is not enough: it can mean another box by the time of the answer.
+  function remove(name, id, engine) {
+    if (engine !== root.engine) {
+      root.lastError = "The engine changed since you were asked; nothing was deleted"
+      return false
+    }
+    if (!known(name)) return false
+    if (!id) {
+      root.lastError = "Cannot tell which " + name + " to delete; nothing was deleted"
+      return false
+    }
+    if (!run([Model.inspectIdArgv(root.engine, name), Model.removeArgv(root.engine, name)], "deleting", name)) return false
+    root.expectId = id
+    return true
+  }
 
   function restart(name) {
     if (!known(name)) return false
@@ -304,7 +324,12 @@ Singleton {
     return argvs ? run(argvs, "restarting", name) : false
   }
 
-  function stopAll() {
+  // With an engine: refused if that is no longer the one selected.
+  function stopAll(engine) {
+    if (engine && engine !== root.engine) {
+      root.lastError = "The engine changed since you were asked; nothing was stopped"
+      return false
+    }
     if (root.mutating) { root.lastError = root.busyText(); return false }
     var names = []
     for (var i = 0; i < root.boxes.length; i++) if (root.boxes[i].up) names.push(root.boxes[i].name)
@@ -466,6 +491,7 @@ Singleton {
 
   Process {
     id: actionProcess
+    stdout: StdioCollector { id: actionOut; waitForEnd: true }
     stderr: StdioCollector { id: actionErr; waitForEnd: true }
 
     onExited: function(code) {
@@ -475,6 +501,12 @@ Singleton {
       if (root.queue.length === 0 || code !== 0) root.clearBusyNotice()
       if (code !== 0 && !cancelled) {
         root.lastError = Model.errorText(actionErr.text) || (root.pendingVerb + " failed (exit " + code + ")")
+        root.queue = []
+      }
+      var expected = root.expectId
+      root.expectId = ""
+      if (code === 0 && !cancelled && expected && !Model.sameContainer(actionOut.text, expected)) {
+        root.lastError = root.pendingName + " was replaced since you were asked; nothing was deleted"
         root.queue = []
       }
       if (root.queue.length > 0) {

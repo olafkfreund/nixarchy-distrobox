@@ -72,6 +72,21 @@ test("killGroupArgv signals the group, and never the caller's own", () => {
     eq(Model.killGroupArgv(1857850, bad), null, JSON.stringify(bad))
 })
 
+test("a delete checks the whole container ID first", () => {
+  eq(Model.inspectIdArgv("docker", "a"), ["setsid", "docker", "inspect", "--type", "container", "--format", "{{.Id}}", "a"])
+  eq(Model.inspectIdArgv("podman", "--all"), null)
+
+  const id = box().fullId
+  eq(id.length, 64)
+  ok(Model.sameContainer(id + "\n", id))
+  // Same first 12 characters, another container.
+  ok(!Model.sameContainer(id.slice(0, 12) + "f".repeat(52), id))
+  for (const none of ["", undefined, null]) {
+    ok(!Model.sameContainer("", none))
+    ok(!Model.sameContainer(id, none))
+  }
+})
+
 test("stop takes several names; rm is --force without --yes or --rm-home", () => {
   eq(Model.stopArgv("podman", ["a", "b"]), PREFIX.concat(["distrobox", "stop", "--yes", "a", "b"]))
   eq(Model.removeArgv("podman", "a"), PREFIX.concat(["distrobox", "rm", "--force", "a"]))

@@ -256,14 +256,17 @@ FocusScope {
   function askRemove(box) {
     if (DistroboxState.mutating) { DistroboxState.lastError = DistroboxState.busyText(); return }
     var name = box.name
-    ask(function() { DistroboxState.remove(name) }, Model.removeMessage(box, DistroboxState.hostHome), "Delete")
+    var id = box.fullId
+    var engine = DistroboxState.engine
+    ask(function() { DistroboxState.remove(name, id, engine) }, Model.removeMessage(box, DistroboxState.hostHome), "Delete")
   }
 
   function askStopAll() {
     if (DistroboxState.mutating) { DistroboxState.lastError = DistroboxState.busyText(); return }
     var running = DistroboxState.counts.running
     if (running === 0) return
-    ask(function() { DistroboxState.stopAll() }, Model.stopAllMessage(running), "Stop all")
+    var engine = DistroboxState.engine
+    ask(function() { DistroboxState.stopAll(engine) }, Model.stopAllMessage(running), "Stop all")
   }
 
   function closeConfirm() {
