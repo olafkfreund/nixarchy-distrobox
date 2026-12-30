@@ -235,6 +235,10 @@ leaves that log alone.
 container but keeps its home directory; the question says which directory that
 is.
 
+Only the box in the question is deleted. If a new box took its name while the
+question was open, or the container engine was switched, nothing is deleted and
+the panel says so.
+
 ## Settings
 
 The bar widget's settings are `refreshIntervalSec`, `showStopped`,
@@ -289,7 +293,9 @@ a container engine that has stopped responding, or a first image pull that has
 stalled — used to hold the panel until you restarted the shell. Press `K`, in
 the list or in the log. It stops whatever is running — including the engine
 that command started, so a half-finished download stops too — and frees the
-panel.
+panel. A command that ignores this is killed after 10 seconds, and the panel
+says so. If the command stops but something it started does not, that part keeps
+running.
 
 `K` stops the work; it does not tidy up after it. A cancelled `create` can
 leave a half-made box behind, and a cancelled `U` leaves the boxes it had not

@@ -218,6 +218,8 @@ Revert the PR. Nothing is stored on disk and no box is changed by it.
 - Step 3: `cancel()` asks the two processes whether they run, not
   `processRunning`: Quickshell announces a start one event-loop turn late.
   An extra scenario, cancel-at-start, covers it.
+- Step 5: a delete without an ID is refused, with its own scenario,
+  delete-no-id; an empty ID would have skipped the check.
 
 ## Evidence
 
@@ -240,6 +242,14 @@ tests watch added.
 - 6 red: the view run offscreen with the real shell components and sent key events, on 12cdd39 → 12 of 23 checks fail; Enter on Cancel ran `distrobox create`
 - 6: the same run on the new code → 23 of 23 pass (a scratch script: it needs the nixarchy shell tree, which this flake does not have)
 - 6: `node tests/run.js` → 107 passed, 0 failed
+- 7: README.md
+- 7: docs/usage.md
+- O1: `tests/state/run.sh engine-switch stale-homes` → pass
+- O2: `tests/state/run.sh delete-same delete-replaced delete-no-id delete-engine-changed` → pass
+- O3: `tests/state/run.sh gap-upgrade gap-restart cancel-at-start` → pass
+- O4: offscreen view run → 23 of 23 pass; the manual pass on the desktop is still to do
+- O5: `tests/state/run.sh stubborn` → pass
+- O6: `tests/state/run.sh no-late-kill` and `node tests/run.js` → pass
 
 ## Review triage
 
