@@ -110,6 +110,9 @@ None yet.
 - O1: `node tests/run.js` → every command builder has the prefix
 - O2: `VM run, old argv` → MainPID 858 bash becomes 976 conmon, unit failed once the box is gone
 - O2: `VM run, new argv` → MainPID 857 and InvocationID unchanged, unit active once the box is gone
+- 2: `nix flake check` → passes
+- 2: `omarchy plugin validate on the built package` → valid
+- O3: `actions compared with Panel.qml, DistroboxView.qml and statusJson` → start, stopAll and status exist; create, delete and upgrade have no command that runs them
 
 ## Review triage
 

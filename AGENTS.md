@@ -23,6 +23,45 @@ Create and upgrade stream their output into the panel.
 `flake.nix` packages the plugin for NixOS and nixarchy. The user guide is
 [`docs/usage.md`](docs/usage.md). The design is in `intent/`, `spec/` and `plan/`.
 
+## Installing, configuring and using it
+
+For an agent that sets the plugin up or uses it for somebody. `README.md` and
+`docs/usage.md` have the details; the rest of this file is about changing the code.
+
+**Install.** `distrobox` (1.8.2 or 2.0) and `podman` or `docker` must be on `PATH`.
+- **NixOS (nixarchy):** add the flake input and set
+  `programs.nixarchy.plugins."nixarchy.distrobox".src`, as in `README.md` under
+  Installation. The user rebuilds.
+- **Without Nix:** `omarchy plugin add https://github.com/olafkfreund/nixarchy-distrobox`.
+- **Then, once:** `omarchy plugin enable nixarchy.distrobox`. This puts the glyph in
+  the bar.
+
+**Configure.** Settings are inline on the plugin's entry in the bar layout of
+`~/.config/omarchy/shell.json`, or in the bar widget's settings (Super+Alt+B). The
+table is in `README.md` under Settings. The user's own templates go in
+`~/.config/distrobox/boxes.ini`; `docs/usage.md` lists what is refused there.
+
+**Use.**
+```bash
+omarchy-shell shell toggle nixarchy.distrobox '{}'                # the menu
+omarchy-shell shell toggle nixarchy.distrobox '{"create":true}'   # the create form
+omarchy shell nixarchy.distrobox.bar open                         # the popup
+omarchy shell nixarchy.distrobox.bar start <name>
+omarchy shell nixarchy.distrobox.bar status                       # JSON
+```
+- The `nixarchy.distrobox.bar` target answers only while the glyph is in the bar.
+- `start` returns at once. Read `status` until `mutating` is false, then check
+  `lastError`: an empty one means it worked.
+- There is no command for create, delete or upgrade. The user does those in the
+  menu, where each value is checked and a delete is confirmed.
+
+**Ask the user first** before `stopAll` or stopping a box (it ends what runs in it)
+and before deleting one (it cannot be undone; the home directory is kept).
+
+**Check that it works.** `omarchy plugin list` shows it as enabled, and `status`
+names the engine, the distrobox version and the boxes. If something is off, see
+Troubleshooting in `docs/usage.md`.
+
 ## Layout
 
 | Path | Owns |
@@ -78,7 +117,12 @@ d=$(mktemp -d) && git clone -q . "$d/p" && rm -rf "$d/p/.git" && omarchy plugin 
    - the popup: `omarchy shell nixarchy.distrobox.bar open`.
 5. **Confirm what is up** with `hyprctl layers -j`. The menu's namespace is
    `nixarchy-distrobox-menu`.
-6. **Test boxes:** name them `t1`, `t2` and so on, and remove them with
+6. **Before stopping or removing a box**, check that the desktop's main process is
+   still its own. This must print `start-hyprland`, not `conmon`:
+   ```bash
+   ps -o comm= -p "$(systemctl --user show -p MainPID --value omarchy-hyprland.service)"
+   ```
+7. **Test boxes:** name them `t1`, `t2` and so on, and remove them with
    `distrobox rm` when done.
 
 ## Retaking the captures
@@ -136,8 +180,10 @@ Each rule records a real failure or a hard constraint:
   some inside `"…"` and some inside `'…'`. So one argv element per field does not
   protect the host. `Model.validateForm` owns the rules. Any new field needs its
   own rule and a hostile-input test row.
-- **Every distrobox argv starts with `env DBX_CONTAINER_MANAGER=<engine>
-  DBX_NON_INTERACTIVE=0`.** The
+- **Every distrobox argv starts with `env -u NOTIFY_SOCKET
+  DBX_CONTAINER_MANAGER=<engine> DBX_NON_INTERACTIVE=0`.** The bar inherits
+  `NOTIFY_SOCKET` from the desktop's service. A box started with it can become that
+  service's main process, and stopping the box then ends the user's session. The
   engine is captured when the operation starts. Without it, a docker user's stop
   or delete can hit a podman box with the same name. An inherited
   `DBX_NON_INTERACTIVE=1` makes `enter` create a missing box.
