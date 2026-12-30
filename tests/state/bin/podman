@@ -21,6 +21,7 @@ ps)
   stubborn | kill-fails) box stubborn ;;
   cancel-at-start) box slow; box z ;;
   no-late-kill) box slow ;;
+  gone-*) box gone; box z ;;
   *) box shared ;;
   esac
   ;;

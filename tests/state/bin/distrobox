@@ -1,6 +1,30 @@
 #!/usr/bin/env bash
-# A pretend distrobox: the box name decides how the command behaves.
+# A pretend distrobox: the box name decides how the command behaves, and some
+# scenarios replay what a real version printed (tests/fixtures).
 echo "distrobox $*" >> "$FAKE_LOG"
+
+# replay VERSION CASE: no newline at the end, and nothing after it.
+replay() {
+  printf %s "$(< "$FIXTURES/distrobox-$1/$2.out")"
+  printf %s "$(< "$FIXTURES/distrobox-$1/$2.err")" >&2
+}
+
+case "$SCENARIO $*" in
+"version-1 --version") replay 1.8.2.6 version; exit 0 ;;
+"comma-early --version") sleep 0.6; replay 2.0.0 version; exit 0 ;;
+"comma-unknown --version") echo "distrobox version 2.0.0"; exit 1 ;;
+*" --version") replay 2.0.0 version; exit 0 ;;
+"create-taken-1 create "*) replay 1.8.2.6 dup; exit 0 ;;
+"create-taken-2 create "*) replay 2.0.0 dup; exit 1 ;;
+"delete-refused rm "*) replay 2.0.0 rm-fail; exit 0 ;;
+gone-*" enter --name gone "*) replay 1.8.2.6 start-gone; exit 0 ;;
+gone-*" upgrade gone")
+  # The question itself is the last write before the exit.
+  printf %s "$(grep '^Create it now' "$FIXTURES/distrobox-1.8.2.6/start-gone.err")" >&2
+  exit 0
+  ;;
+esac
+
 case "$*" in
 *stubborn*)
   trap '' TERM

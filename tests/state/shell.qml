@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import "."
+import "Model.js" as Model
 
 // Runs one scenario ($SCENARIO) against the real DistroboxState, with the fake
 // commands in bin/ on PATH. Prints "RESULT pass" or "RESULT fail: why";
@@ -43,6 +44,32 @@ ShellRoot {
     DistroboxState.settings = { containerManager: "podman" }
     DistroboxState.refresh()
     until("the first list", 4000, function() { return DistroboxState.boxes.length > 0 }, next)
+  }
+
+  // A create or an upgrade that has ended, and the notice it left.
+  function streamed(want, next) {
+    until("the end of the stream", 3000, function() { return DistroboxState.streamExit !== -1 && !DistroboxState.streaming }, function() {
+      // The refresh that follows must not take the notice away.
+      after(300, function() {
+        if (DistroboxState.streamExit === 0) finish("reported as done: " + DistroboxState.lastError)
+        else if (DistroboxState.lastError !== want) finish("wrong notice: " + DistroboxState.lastError)
+        else next()
+      })
+    })
+  }
+  function pass() { finish("") }
+  function noticed(want) {
+    until("the end", 3000, idle, function() {
+      after(300, function() { finish(DistroboxState.lastError === want ? "" : "wrong notice: " + DistroboxState.lastError) })
+    })
+  }
+  function form(volumes) {
+    return Object.assign(Model.emptyForm(), { name: "t1", image: "quay.io/a/b:1", volumes: volumes })
+  }
+  function versioned(want) {
+    until("the version", 3000, function() { return DistroboxState.version === want }, function() {
+      finish(JSON.parse(DistroboxState.statusJson()).version === want ? "" : "not in the status")
+    })
   }
 
   Component { id: timerFactory; Timer {} }
@@ -216,6 +243,78 @@ ShellRoot {
       listed(function() {
         var ran = DistroboxState.remove("shared", "", "podman")
         until("idle", 3000, idle, function() { finish(!ran && DistroboxState.lastError ? "" : "not refused") })
+      })
+    },
+
+    "version-1": function() { versioned("1.8.2.5") },
+    "version-2": function() { versioned("2.0.0") },
+
+    "delete-refused": function() {
+      listed(function() {
+        var id = DistroboxState.boxes[0].fullId
+        DistroboxState.acquire("view")
+        DistroboxState.remove("shared", id, "podman")
+        until("the end", 3000, idle, function() {
+          var polls = DistroboxState.polls
+          DistroboxState.refresh()
+          until("a new list", 3000, function() { return DistroboxState.polls >= polls && !DistroboxState.loading }, function() {
+            if (names() !== "shared" || DistroboxState.boxes[0].fullId !== id) finish("the box left the list")
+            else noticed("cannot remove container: device or resource busy")
+          })
+        })
+      })
+    },
+
+    // The list does not have t1: only distrobox itself can say it exists.
+    "create-taken-1": function() {
+      listed(function() {
+        after(300, function() {
+          DistroboxState.create(form(""))
+          streamed("Distrobox named 'v1-a' already exists.", pass)
+        })
+      })
+    },
+    "create-taken-2": function() {
+      listed(function() {
+        after(300, function() {
+          DistroboxState.create(form(""))
+          streamed("Distrobox named 'v2-a' already exists.", pass)
+        })
+      })
+    },
+
+    "gone-start": function() {
+      listed(function() { DistroboxState.start("gone"); noticed("gone no longer exists") })
+    },
+    "gone-restart": function() {
+      listed(function() { DistroboxState.restart("gone"); noticed("gone no longer exists") })
+    },
+    "gone-upgrade": function() {
+      listed(function() { DistroboxState.upgrade("gone"); streamed("gone no longer exists", pass) })
+    },
+    "gone-upgrade-all": function() {
+      listed(function() {
+        DistroboxState.upgrade("")
+        streamed("upgrade failed for gone — o shows the log", function() {
+          var results = DistroboxState.streamResults.map(function(r) { return r.name + ":" + (r.code === 0) }).join(",")
+          finish(results === "gone:false,z:true" ? "" : "wrong results: " + results)
+        })
+      })
+    },
+
+    // Sent before distrobox said which version it is.
+    "comma-early": function() {
+      var early = DistroboxState.create(form("/a:/b:ro,z"))
+      if (early || DistroboxState.lastError.indexOf("version") === -1) { finish("not held back: " + DistroboxState.lastError); return }
+      until("the version", 3000, function() { return DistroboxState.version === "2.0.0" }, function() {
+        var late = DistroboxState.create(form("/a:/b:ro,z"))
+        after(300, function() { finish(late ? "the comma was let through" : "") })
+      })
+    },
+    "comma-unknown": function() {
+      after(500, function() {
+        DistroboxState.create(form("/a:/b:ro,z"))
+        until("the create", 3000, function() { return DistroboxState.streamExit === 0 }, pass)
       })
     },
 

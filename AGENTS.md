@@ -37,7 +37,7 @@ Create and upgrade stream their output into the panel.
 | `manifest.json` | Plugin id `nixarchy.distrobox`, kinds `menu` + `bar-widget`, settings schema. No `keepLoaded`: the view loads on first open. |
 | `flake.nix` | The package (an explicit `files` list, copied as real files) and `checks.<system>.default`. |
 | `share/omarchy-menu.jsonc` | The Omarchy menu row users paste in. |
-| `tests/` | Node tests for `Model.js` (`tests/run.js`), and `DistroboxState.qml` run headless with fake engines (`tests/state/run.sh`). |
+| `tests/` | Node tests for `Model.js` (`tests/run.js`), and `DistroboxState.qml` run headless with fake engines (`tests/state/run.sh`). `tests/fixtures/` is real distrobox output. |
 | `intent/`, `spec/`, `plan/` | Design artifacts for each task. See Workflow. |
 
 ## Commands
@@ -136,9 +136,14 @@ Each rule records a real failure or a hard constraint:
   some inside `"…"` and some inside `'…'`. So one argv element per field does not
   protect the host. `Model.validateForm` owns the rules. Any new field needs its
   own rule and a hostile-input test row.
-- **Every distrobox argv starts with `env DBX_CONTAINER_MANAGER=<engine>`.** The
+- **Every distrobox argv starts with `env DBX_CONTAINER_MANAGER=<engine>
+  DBX_NON_INTERACTIVE=0`.** The
   engine is captured when the operation starts. Without it, a docker user's stop
-  or delete can hit a podman box with the same name.
+  or delete can hit a podman box with the same name. An inherited
+  `DBX_NON_INTERACTIVE=1` makes `enter` create a missing box.
+- **An exit code of 0 is not success.** distrobox 1.8 and 2.0 differ in codes,
+  channels and wording; match what they print (`tests/fixtures/` holds the real
+  output of both), not the version.
 - **One mutation at a time, via the singleton.** Start, stop, restart, remove,
   create and upgrade are refused while another mutation runs, from either
   surface. Listing never locks.

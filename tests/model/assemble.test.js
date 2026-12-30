@@ -168,3 +168,14 @@ test("the menu reads templatesFile as a string setting", () => {
   const bar = { layout: { right: [{ id: "nixarchy.distrobox", templatesFile: "~/t.ini" }] } }
   eq(Model.settingsFor(bar, "nixarchy.distrobox", defaults).templatesFile, "~/t.ini")
 })
+
+test("volumes= is another spelling of volume=, as in distrobox 2.0", () => {
+  const image = "image=quay.io/a/b:1"
+  const t = one(["[a]", image, "volumes=/srv:/srv /x:/x"].join("\n"))
+  ok(t.usable, t.reasons.join(", "))
+  eq(t.form.volumes, "/srv:/srv /x:/x")
+  eq(one(["[a]", image, "volumes=/a:/a", "volume=/b:/b"].join("\n")).form.volumes, "/a:/a /b:/b")
+  eq(one(["[base]", image, "volume=/a:/a", "[a]", "include=base", "volumes=/b:/b"].join("\n"), "a").form.volumes, "/a:/a /b:/b")
+  // Single values are still refused when set twice.
+  eq(one(["[base]", image, "hostname=x", "[a]", "include=base", "hostname=y"].join("\n"), "a").usable, false)
+})

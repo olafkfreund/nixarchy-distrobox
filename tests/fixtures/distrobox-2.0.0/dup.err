@@ -1,0 +1,7 @@
+Distrobox named 'v2-a' already exists.
+To enter, run:
+
+distrobox enter v2-a
+
+	
+2026/12/30 17:17:44 create command failed: container named 'v2-a' already exists

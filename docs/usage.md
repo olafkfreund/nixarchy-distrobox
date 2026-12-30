@@ -20,10 +20,11 @@ one exception is entering a box, which opens a terminal by design.
 
 ## Requirements
 
-- **`distrobox`** on your `PATH`.
+- **`distrobox`** on your `PATH`, version 1.8.2 or 2.0. Nothing needs setting:
+  the plugin asks which one it is each time a surface opens.
 - **A container engine:** `podman` (the default) or `docker`. The plugin reads
   the list from this engine, and runs every distrobox command with
-  `DBX_CONTAINER_MANAGER` set to it.
+  `DBX_CONTAINER_MANAGER` set to it, and with `DBX_NON_INTERACTIVE=0`.
 - **`omarchy-launch-tui`** opens the terminal for Enter. **`wl-copy`** copies
   names and snippets. Omarchy ships both.
 - **`setsid`** (util-linux) and **`kill`** (coreutils), so that cancelling with
@@ -169,7 +170,7 @@ additional_packages="rustup"
 ![The Start from list: the built-in templates, then dev-ubuntu and dev-ubuntu-rust marked yours, and dev-root greyed out](https://olafkfreund.github.io/nixarchy-distrobox/img/templates.png)
 
 - The section name becomes the box name. `include` pulls in another section,
-  and keys that can repeat (`volume`, `additional_packages`,
+  and keys that can repeat (`volume` or `volumes`, `additional_packages`,
   `additional_flags`, the hooks) add to what they include.
 - Picking one fills the form. Nothing is created until you press Enter, and
   every value is checked exactly as if you had typed it.
@@ -271,7 +272,15 @@ host shell. The limits are:
 - pre-init hooks cannot contain `" \ $` or backticks, so no `$VAR` there;
 - init hooks cannot contain `'`;
 - engine flags must be `--flag` or `--flag=value`, with no spaces inside a
-  value.
+  value;
+- on distrobox 2.0.0 only, volumes and engine flags cannot contain a comma
+  (`/a:/b:ro,z`). That release splits them there, and the create would fail.
+
+**"NAME no longer exists".** The box was deleted outside the plugin just before
+you started or upgraded it. distrobox then offers to create a new one; the
+plugin always says no. One exception: on distrobox 1.8, a
+`DBX_NON_INTERACTIVE=1` line in `~/.distroboxrc` answers yes before the plugin
+can. Remove that line if you have it.
 
 **A box made with Init fails its first start: "no init found".** `--init`
 needs an image that ships an init system, and the toolbox images do not.

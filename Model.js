@@ -141,6 +141,40 @@ function createRefusal(lines) {
   return ""
 }
 
+// One clean line per line of output. stripAnsi keeps what follows the last
+// carriage return, so it must never see more than one line at a time.
+function cleanLines(text) {
+  return String(text || "").split(/\r?\n/).map(function(line) { return trim(stripAnsi(line)) })
+}
+
+function firstMatch(text, pattern) {
+  var lines = cleanLines(text)
+  for (var i = 0; i < lines.length; i++) {
+    var match = pattern.exec(lines[i])
+    if (match) return match
+  }
+  return null
+}
+
+// The number from `distrobox --version`: "distrobox: 1.8.2.5" from 1.8,
+// "distrobox version 2.0.0" from 2.0. Anything else ("dev") is unknown.
+function parseVersion(text) {
+  var match = firstMatch(text, /^distrobox(?::| version) v?(\d\S*)$/)
+  return match ? match[1] : ""
+}
+
+// The box was not there: distrobox asked whether to create it. It got "n" and
+// exits 0, as if all went well.
+function goneBox(text) {
+  return firstMatch(text, /^Create it now, out of image \S+\? \[Y\/n\]:?(?: Ok\. For creating it, run this command:)?$/) !== null
+}
+
+// distrobox 2.0 prints a failed delete on stdout and exits 0. The reason, or "".
+function deleteRefusal(text) {
+  var match = firstMatch(text, /^error deleting \S+: .*$/)
+  return match ? errorText(/\bError\b/.test(match[0]) ? match[0] : unwrapped(match[0])) : ""
+}
+
 function capLine(line) {
   var text = String(line === undefined || line === null ? "" : line)
   return text.length > LINE_CAP ? text.substring(0, LINE_CAP - 1) + "…" : text
@@ -483,18 +517,34 @@ function emptyText(state) {
   return "No boxes yet — press c to create one"
 }
 
+var GO_TIMESTAMP = /^\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d /
+
+// distrobox 2's reason without the timestamp and the wrappers in front of it.
+// Something always stays: a wrapper only goes when text follows it.
+function unwrapped(line) {
+  var text = line.replace(GO_TIMESTAMP, "")
+  var wrapper = /^(?:failed (?:to|while) [^:]*|error [a-z]+ing [^:]*|[a-z ]*command (?:failed|execution failed)|err): +(?=\S)/
+  while (wrapper.test(text)) text = text.replace(wrapper, "")
+  return text
+}
+
 // The engine's or distrobox's own error text, cut to the one line that says
 // something. distrobox prints its progress ("Starting container... [ OK ]")
 // on stderr before the failure, so the last "Error" line wins; the first
 // meaningful line is only the fallback.
+//
+// distrobox 2 logs through Go: "2026/12/30 17:21:41 failed to …: failed to …:
+// the reason". Without an "Error", such a line beats the first one.
 function errorText(raw) {
-  var lines = String(raw || "").split("\n")
+  var lines = cleanLines(raw)
   var first = ""
+  var logged = ""
   var lastError = ""
   for (var i = 0; i < lines.length; i++) {
-    var line = trim(stripAnsi(lines[i]))
+    var line = lines[i]
     if (!line || /^\+ /.test(line)) continue
     if (!first) first = line
+    if (GO_TIMESTAMP.test(line)) logged = line
     // distrobox puts it at the end of a progress line
     // ("Firing up init system...  Error: could not …"), so look anywhere in
     // the line. "An error occurred" is its generic sign-off, not the reason.
@@ -504,7 +554,7 @@ function errorText(raw) {
       if (!/^Error: An error occurred$/i.test(message)) lastError = message
     }
   }
-  var chosen = lastError || first
+  var chosen = lastError || unwrapped(logged) || first
   return chosen ? sanitize(chosen.replace(/^Error(?: response from daemon)?:\s*/i, ""), 160) : ""
 }
 
@@ -617,8 +667,14 @@ function engineFor(value) {
 // Every distrobox call starts here. distrobox honours DBX_CONTAINER_MANAGER in
 // enter, stop, rm, create and upgrade; without it, autodetection prefers
 // podman, and a docker user's `x` could delete a podman box of the same name.
+// DBX_NON_INTERACTIVE=0 overrides an inherited 1, with which enter and upgrade
+// create a missing box without asking.
 function dbx(engine) {
-  return ["env", "DBX_CONTAINER_MANAGER=" + engineFor(engine)]
+  return ["env", "DBX_CONTAINER_MANAGER=" + engineFor(engine), "DBX_NON_INTERACTIVE=0"]
+}
+
+function versionArgv(engine) {
+  return dbx(engine).concat(["distrobox", "--version"])
 }
 
 // ---------------------------------------------------------------- commands
@@ -995,7 +1051,11 @@ var PATH_CHARS = "letters, digits and _ . / + -"
 
 // {ok, errors: {field: text}, warnings: {field: text}}. An error blocks the
 // create; a warning is shown and allowed.
-function validateForm(form, boxes) {
+//
+// distrobox 2.0.0 splits --volume and --additional-flags at commas. It is fixed
+// after that release, and an unknown version is let through: a wrong guess
+// fails with an error and creates nothing.
+function validateForm(form, boxes, version) {
   var f = form || {}
   var errors = {}
   var warnings = {}
@@ -1023,6 +1083,13 @@ function validateForm(form, boxes) {
   if (!isVolumeList(f.volumes)) errors.volumes = "Space-separated host:box[:ro] pairs, paths using " + PATH_CHARS
   if (!isPackageList(f.additionalPackages)) errors.additionalPackages = "Space-separated package names"
   if (!isFlagList(f.additionalFlags)) errors.additionalFlags = "Space-separated --flag or --flag=value, no spaces inside a value"
+  if (version === "2.0.0") {
+    var fields = ["volumes", "additionalFlags"]
+    for (var i = 0; i < fields.length; i++) {
+      if (!errors[fields[i]] && String(f[fields[i]] || "").indexOf(",") !== -1)
+        errors[fields[i]] = "distrobox 2.0.0 breaks this at the comma; other versions do not"
+    }
+  }
   if (!isPreInitHook(f.preInitHooks)) errors.preInitHooks = "Cannot contain \" \\ $ ` or line breaks"
   if (!isInitHook(f.initHooks)) errors.initHooks = "Cannot contain ' or line breaks"
 
@@ -1032,8 +1099,8 @@ function validateForm(form, boxes) {
 }
 
 // The full `distrobox create` argv for a form, or null if validateForm says no.
-function createArgv(form, engine, boxes, hostHome) {
-  if (!validateForm(form, boxes).ok) return null
+function createArgv(form, engine, boxes, hostHome, version) {
+  if (!validateForm(form, boxes, version).ok) return null
   var f = form
   var argv = detached(dbx(engine).concat(["distrobox", "create", "--yes", "--name", trim(f.name)]))
   if (trim(f.clone)) argv.push("--clone", trim(f.clone))
@@ -1358,7 +1425,7 @@ function sectionToForm(name, lines) {
   var seen = {}
   var cumulative = {}
   for (var i = 0; i < lines.length; i++) {
-    var key = lines[i].key
+    var key = lines[i].key === "volumes" ? "volume" : lines[i].key
     var value = lines[i].value
     if (ASSEMBLE_REFUSED[key]) { refused.push(ASSEMBLE_REFUSED[key]); continue }
     if (key === "name") { notes.push("name= is ignored; the section name is the box name"); continue }

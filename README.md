@@ -102,7 +102,7 @@ The same list is on the `?` sheet inside the panel (`Model.SHORTCUTS`).
 ## Installation
 
 Requirements, all on `PATH`:
-- `distrobox`;
+- `distrobox`, 1.8.2 or 2.0;
 - `podman` or `docker`;
 - `omarchy-launch-tui` and `wl-copy`, which Omarchy ships.
 
@@ -154,7 +154,7 @@ Set these in the bar widget's settings (Super+Alt+B), or inline on its entry in
 | --- | --- | --- |
 | `refreshIntervalSec` | `30` | How often the bar glyph polls. An open panel polls every 3 s regardless. Nothing polls while every surface is closed and no bar shows the widget. |
 | `showStopped` | `true` | Off hides stopped boxes from the list. They still count, a name one uses is still taken, and IPC can still start one. |
-| `containerManager` | `podman` | `podman` or `docker`. The list is read from this engine, and every distrobox command runs with `DBX_CONTAINER_MANAGER` set to it. |
+| `containerManager` | `podman` | `podman` or `docker`. The list is read from this engine, and every distrobox command runs with `DBX_CONTAINER_MANAGER` set to it (and `DBX_NON_INTERACTIVE=0`, so a box that vanished is never created again). |
 | `hideWhenEmpty` | `false` | Hide the bar glyph while there are no boxes. |
 | `templatesFile` | `~/.config/distrobox/boxes.ini` | A `distrobox assemble` file whose sections appear under **Start from** as your own templates. Read, never run. |
 
