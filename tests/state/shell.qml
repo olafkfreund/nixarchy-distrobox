@@ -165,6 +165,24 @@ ShellRoot {
       })
     },
 
+    // The fake kill refuses the first KILL.
+    "kill-fails": function() {
+      listed(function() {
+        DistroboxState.killDelayMs = 200
+        DistroboxState.stop("stubborn")
+        after(300, function() {
+          DistroboxState.cancel()
+          after(500, function() {
+            if (idle() || DistroboxState.lastError.indexOf("was killed") !== -1) { finish("claims a kill that failed: " + DistroboxState.lastError); return }
+            DistroboxState.cancel()
+            until("the second kill", 1000, idle, function() {
+              finish(DistroboxState.lastError.indexOf("was killed") !== -1 ? "" : "no word of the kill: " + DistroboxState.lastError)
+            })
+          })
+        })
+      })
+    },
+
     "no-late-kill": function() {
       listed(function() {
         DistroboxState.killDelayMs = 500

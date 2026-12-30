@@ -18,7 +18,7 @@ ps)
   case "$SCENARIO" in
   gap-upgrade) box bad-a; box z ;;
   gap-restart) box a; box bad ;;
-  stubborn) box stubborn ;;
+  stubborn | kill-fails) box stubborn ;;
   cancel-at-start) box slow; box z ;;
   no-late-kill) box slow ;;
   *) box shared ;;

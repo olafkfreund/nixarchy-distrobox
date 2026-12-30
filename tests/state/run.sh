@@ -8,13 +8,13 @@ set -uo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
-work=$(mktemp -d)
+work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
 
 scenarios=("$@")
 if [ ${#scenarios[@]} -eq 0 ]; then
   scenarios=(basic engine-switch stale-homes gap-upgrade gap-restart cancel-at-start
-    stubborn no-late-kill delete-same delete-replaced delete-no-id delete-engine-changed)
+    stubborn kill-fails no-late-kill delete-same delete-replaced delete-no-id delete-engine-changed)
 fi
 
 mkdir -p "$work/config" "$work/run"
@@ -35,6 +35,8 @@ for scenario in "${scenarios[@]}"; do
   ok=1
   : > "$FAKE_LOG"
   out=$(SCENARIO=$scenario PATH="$here/bin:$PATH" timeout 20 qs -p "$work/config" 2>&1)
+  code=$?
+  [ $code -eq 0 ] || problem "qs exited with $code"
   grep -q 'RESULT pass' <<< "$out" || problem "$(grep -E 'RESULT|WARN|ERROR' <<< "$out" || echo "$out")"
   if grep -E 'TypeError|ReferenceError' <<< "$out"; then problem "script error above"; fi
 
@@ -52,7 +54,7 @@ for scenario in "${scenarios[@]}"; do
     never '^distrobox enter --name a '
     ;;
   cancel-at-start) never '^distrobox upgrade z' ;;
-  stubborn)
+  stubborn | kill-fails)
     child=$(sed -n 's/^child //p' "$FAKE_LOG")
     if [ -z "$child" ]; then problem "the stubborn command never ran"
     elif "$REAL_KILL" -0 "$child" 2> /dev/null; then

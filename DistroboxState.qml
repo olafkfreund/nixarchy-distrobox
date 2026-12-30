@@ -213,22 +213,36 @@ Singleton {
     property var proc: null
     property var pid: null
     property string label: ""
+    property bool forced: false
     interval: root.killDelayMs
-    onTriggered: {
-      if (!proc.running || proc.processId !== pid) return
-      var argv = Model.killGroupArgv(pid, "KILL")
-      if (!argv) return
-      forceKillProcess.command = argv
-      forceKillProcess.running = true
-      root.lastError = label + " did not stop, so it was killed"
-    }
+    onTriggered: root.forceKill()
+  }
+
+  function forceKill() {
+    var argv = Model.killGroupArgv(killTimer.pid, "KILL")
+    if (!argv || !killTimer.proc.running || killTimer.proc.processId !== killTimer.pid) return
+    killTimer.forced = true
+    forceKillProcess.command = argv
+    forceKillProcess.running = true
+    root.lastError = killTimer.label + " did not stop — killing it, K tries again"
+  }
+
+  // Every exit handler starts here. Only the exit proves the kill worked.
+  function killSettled() {
+    killTimer.stop()
+    if (killTimer.forced) root.lastError = killTimer.label + " did not stop, so it was killed"
+    killTimer.forced = false
   }
 
   function cancel() {
     var target = Model.cancelTarget(root.mutating, root.streaming, root.streamTitle,
                                     root.pendingVerb, root.pendingName)
     if (!target) return false
-    if (root.cancelling) return true
+    if (root.cancelling) {
+      // Already asked to stop. Only a kill that did not work is repeated.
+      if (killTimer.forced) root.forceKill()
+      return true
+    }
     root.opId += 1
     root.cancelling = true
     root.queue = []
@@ -495,7 +509,7 @@ Singleton {
     stderr: StdioCollector { id: actionErr; waitForEnd: true }
 
     onExited: function(code) {
-      killTimer.stop()
+      root.killSettled()
       var cancelled = root.cancelling
       root.cancelling = false
       if (root.queue.length === 0 || code !== 0) root.clearBusyNotice()
@@ -534,7 +548,7 @@ Singleton {
     stderr: SplitParser { onRead: function(line) { root.appendLog(line) } }
 
     onExited: function(code) {
-      killTimer.stop()
+      root.killSettled()
       var wasCancelled = root.cancelling
       root.cancelling = false
       if (root.streamAll && !wasCancelled) { root.upgradeAllStep(code); return }

@@ -1,3 +1,4 @@
 #!/usr/bin/env bash
 echo "kill $*" >> "$FAKE_LOG"
+if [ "$SCENARIO $1" = "kill-fails -KILL" ] && [ "$(grep -c '^kill -KILL' "$FAKE_LOG")" -eq 1 ]; then exit 1; fi
 exec "$REAL_KILL" "$@"

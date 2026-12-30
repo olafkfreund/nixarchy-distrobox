@@ -220,6 +220,9 @@ Revert the PR. Nothing is stored on disk and no box is changed by it.
   An extra scenario, cancel-at-start, covers it.
 - Step 5: a delete without an ID is refused, with its own scenario,
   delete-no-id; an empty ID would have skipped the check.
+- Step 4: the panel says "was killed" only after the exit. Until then it says
+  it is killing the command, and another `K` sends KILL again. Scenario
+  kill-fails covers it (diff review F4).
 
 ## Evidence
 
