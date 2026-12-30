@@ -17,7 +17,12 @@ case "$SCENARIO $*" in
 "create-taken-1 create "*) replay 1.8.2.6 dup; exit 0 ;;
 "create-taken-2 create "*) replay 2.0.0 dup; exit 1 ;;
 "delete-refused rm "*) replay 2.0.0 rm-fail; exit 0 ;;
-gone-*" enter --name gone "* | gone-*" upgrade gone") replay 1.8.2.6 start-gone; exit 0 ;;
+gone-*" enter --name gone "*) replay 1.8.2.6 start-gone; exit 0 ;;
+gone-*" upgrade gone")
+  # The question itself is the last write before the exit.
+  printf %s "$(grep '^Create it now' "$FIXTURES/distrobox-1.8.2.6/start-gone.err")" >&2
+  exit 0
+  ;;
 esac
 
 case "$*" in

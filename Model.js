@@ -141,22 +141,37 @@ function createRefusal(lines) {
   return ""
 }
 
+// One clean line per line of output. stripAnsi keeps what follows the last
+// carriage return, so it must never see more than one line at a time.
+function cleanLines(text) {
+  return String(text || "").split(/\r?\n/).map(function(line) { return trim(stripAnsi(line)) })
+}
+
+function firstMatch(text, pattern) {
+  var lines = cleanLines(text)
+  for (var i = 0; i < lines.length; i++) {
+    var match = pattern.exec(lines[i])
+    if (match) return match
+  }
+  return null
+}
+
 // The number from `distrobox --version`: "distrobox: 1.8.2.5" from 1.8,
 // "distrobox version 2.0.0" from 2.0. Anything else ("dev") is unknown.
 function parseVersion(text) {
-  var match = /^distrobox(?::| version) v?(\d\S*)$/m.exec(stripAnsi(String(text || "")))
+  var match = firstMatch(text, /^distrobox(?::| version) v?(\d\S*)$/)
   return match ? match[1] : ""
 }
 
 // The box was not there: distrobox asked whether to create it. It got "n" and
 // exits 0, as if all went well.
 function goneBox(text) {
-  return /^Create it now, out of image \S+\? \[Y\/n\]/m.test(stripAnsi(String(text || "")))
+  return firstMatch(text, /^Create it now, out of image \S+\? \[Y\/n\]:?(?: Ok\. For creating it, run this command:)?$/) !== null
 }
 
 // distrobox 2.0 prints a failed delete on stdout and exits 0. The reason, or "".
 function deleteRefusal(text) {
-  var match = /^error deleting \S+: .*$/m.exec(stripAnsi(String(text || "")))
+  var match = firstMatch(text, /^error deleting \S+: .*$/)
   return match ? errorText(/\bError\b/.test(match[0]) ? match[0] : unwrapped(match[0])) : ""
 }
 
@@ -521,12 +536,12 @@ function unwrapped(line) {
 // distrobox 2 logs through Go: "2026/12/30 17:21:41 failed to …: failed to …:
 // the reason". Without an "Error", such a line beats the first one.
 function errorText(raw) {
-  var lines = String(raw || "").split("\n")
+  var lines = cleanLines(raw)
   var first = ""
   var logged = ""
   var lastError = ""
   for (var i = 0; i < lines.length; i++) {
-    var line = trim(stripAnsi(lines[i]))
+    var line = lines[i]
     if (!line || /^\+ /.test(line)) continue
     if (!first) first = line
     if (GO_TIMESTAMP.test(line)) logged = line

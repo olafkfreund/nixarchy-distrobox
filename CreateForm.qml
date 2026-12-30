@@ -165,6 +165,19 @@ FocusScope {
     root.submitted(Object.assign({}, root.form))
   }
 
+  // A comma in a file template that this distrobox cannot take sits behind
+  // Advanced: show it at once, not only after a submit. The version may arrive
+  // after the pick.
+  function revealTemplateErrors() {
+    if (String(root.form.template).indexOf("file:") !== 0) return
+    if (!root.check.errors.volumes && !root.check.errors.additionalFlags) return
+    root.advanced = true
+    root.touched = Object.assign({}, root.touched, { volumes: true, additionalFlags: true })
+  }
+
+  // Next tick: `check` has not followed the new version yet.
+  onVersionChanged: Qt.callLater(root.revealTemplateErrors)
+
   function pickTemplate(index) {
     if (index < 0 || index >= root.templateChoices.length) return
     var choice = root.templateChoices[index]
@@ -176,12 +189,7 @@ FocusScope {
         return
       }
       root.form = Model.applyFileTemplate(root.form, choice)
-      // A comma that this distrobox cannot take sits behind Advanced: show it
-      // now, not only after a submit.
-      if (root.check.errors.volumes || root.check.errors.additionalFlags) {
-        root.advanced = true
-        root.touched = Object.assign({}, root.touched, { volumes: true, additionalFlags: true })
-      }
+      revealTemplateErrors()
     } else {
       root.form = Model.applyTemplate(root.form, choice.id)
     }

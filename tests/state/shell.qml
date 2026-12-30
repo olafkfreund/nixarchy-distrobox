@@ -251,8 +251,17 @@ ShellRoot {
 
     "delete-refused": function() {
       listed(function() {
-        DistroboxState.remove("shared", DistroboxState.boxes[0].fullId, "podman")
-        noticed("cannot remove container: device or resource busy")
+        var id = DistroboxState.boxes[0].fullId
+        DistroboxState.acquire("view")
+        DistroboxState.remove("shared", id, "podman")
+        until("the end", 3000, idle, function() {
+          var polls = DistroboxState.polls
+          DistroboxState.refresh()
+          until("a new list", 3000, function() { return DistroboxState.polls >= polls && !DistroboxState.loading }, function() {
+            if (names() !== "shared" || DistroboxState.boxes[0].fullId !== id) finish("the box left the list")
+            else noticed("cannot remove container: device or resource busy")
+          })
+        })
       })
     },
 

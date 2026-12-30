@@ -49,3 +49,20 @@ test("a logged line keeps its last part, whatever that looks like", () => {
   eq(Model.errorText("Starting container...\n2026/12/30 17:21:41 failed to enter: failed to start container"), "failed to start container")
   eq(Model.errorText("2026/12/30 17:21:41 create command failed: no space left: 0 bytes"), "no space left: 0 bytes")
 })
+
+test("carriage returns do not hide a message", () => {
+  const crlf = text => text.replace(/\n/g, "\r\n")
+  eq(Model.parseVersion(crlf(real(V2, "version.out"))), "2.0.0")
+  for (const v of [V1, V2]) eq(Model.goneBox(crlf(real(v, "start-gone.err"))), true)
+  const failed = real(V2, "rm-fail.out")
+  const reason = "cannot remove container: device or resource busy"
+  eq(Model.deleteRefusal(crlf(failed + "\n")), reason)
+  // A progress line that redraws itself, after the message.
+  eq(Model.deleteRefusal(failed + "\n10%\r100%\n"), reason)
+  eq(Model.errorText(crlf(real(V2, "stop-gone.err") + "\n")), 'no container with name or ID "v2-gone" found: no such container')
+})
+
+test("a line that only quotes the question is not a vanished box", () => {
+  eq(Model.goneBox("Create it now, out of image alpine? [Y/n] is an example, not a question"), false)
+  eq(Model.goneBox("Create it now, out of image alpine? [Y/n]"), true)
+})
