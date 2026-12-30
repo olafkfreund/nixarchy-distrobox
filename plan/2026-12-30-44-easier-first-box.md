@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 44
 tiers:
   1: "standard — new rules that read distrobox's output, with Node tests on real output"
