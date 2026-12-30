@@ -180,6 +180,8 @@ Revert the merge. No stored data or setting changes.
 
 - 1 red: `node tests/run.js` → 5 failed
 - 1: `node tests/run.js` → 134 passed
+- 2 red: `tests/state/run.sh steps-create steps-refused steps-all steps-cancel steps-gap` → 5 failed
+- 2: `tests/state/run.sh` → 32 of 32 pass
 
 ## Review triage
 

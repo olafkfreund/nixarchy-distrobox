@@ -117,6 +117,27 @@ Singleton {
   // The box being upgraded was not there: distrobox asked whether to create it.
   property bool streamGone: false
   readonly property bool streaming: streamProcess.running || streamQueue.length > 0
+  property bool streamCancelled: false
+
+  // What the stream is doing, and for how long. The clock ticks only while
+  // somebody looks; the time comes from the two ends, so it is right anyway.
+  property string streamStep: ""
+  property int streamTotal: 1
+  property double streamStarted: 0
+  property double streamEnded: 0
+  property double streamNow: 0
+  readonly property int streamSeconds: Math.max(0, Math.floor(((streamEnded || streamNow) - streamStarted) / 1000))
+  readonly property string streamProgress: Model.progressText({
+    step: streamStep, name: streamName, total: streamTotal, done: streamTotal - 1 - streamQueue.length
+  })
+
+  Timer {
+    interval: 1000
+    running: root.streaming && root.active
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: root.streamNow = Date.now()
+  }
 
   // -------------------------------------------------------------- refresh
 
@@ -269,12 +290,16 @@ Singleton {
     root.streamQueue = []
     root.streamAll = false
     root.lastError = target.label + " cancelled"
-    if (target.process === "stream") root.appendLog("── cancelled")
+    if (target.process === "stream") {
+      root.streamCancelled = true
+      root.appendLog("── cancelled")
+    }
     // Asked of the processes, not of `processRunning`: Quickshell announces a
     // start one event-loop turn late, so the binding can miss a new command.
     if (!actionProcess.running && !streamProcess.running) {
       // Between two steps: no exit is coming to finish this.
       root.cancelling = false
+      if (target.process === "stream") root.streamEnded = Date.now()
       root.pendingVerb = ""
       root.pendingName = ""
       if (root.active || root.background) root.refresh()
@@ -380,6 +405,12 @@ Singleton {
     root.streamTitle = title
     root.streamName = name || ""
     root.streamExit = -1
+    root.streamCancelled = false
+    root.streamStep = ""
+    root.streamTotal = 1
+    root.streamResults = []
+    root.streamStarted = root.streamNow = Date.now()
+    root.streamEnded = 0
     root.log = ["$ " + title]
     root.streamGone = false
     root.launch(streamProcess, argv)
@@ -392,7 +423,7 @@ Singleton {
     var argvs = Model.upgradeAllArgvs(root.engine, names)
     if (!argvs || !startStream(argvs[0], "upgrade all boxes", names[0])) return false
     root.streamAll = true
-    root.streamResults = []
+    root.streamTotal = names.length
     var rest = []
     for (var i = 1; i < names.length; i++) rest.push({ name: names[i], argv: argvs[i] })
     root.streamQueue = rest
@@ -424,6 +455,7 @@ Singleton {
         if (op !== root.opId) return
         var next = root.streamQueue[0]
         root.streamName = next.name
+        root.streamStep = ""
         root.appendLog("── " + next.name)
         root.streamGone = false
         root.launch(streamProcess, next.argv)
@@ -433,12 +465,19 @@ Singleton {
     }
     var summary = Model.upgradeSummary(results)
     root.streamAll = false
+    root.streamEnded = Date.now()
     root.clearBusyNotice()
     root.streamExit = summary.failed.length > 0 ? 1 : 0
     root.appendLog(summary.text)
     if (summary.failed.length > 0)
       root.lastError = "upgrade failed for " + summary.failed.join(", ") + " — o shows the log"
     if (root.active || root.background) root.refresh()
+  }
+
+  // A line the command printed, not one of our own.
+  function streamLine(line) {
+    root.streamStep = Model.streamStep(Model.stripAnsi(line)) || root.streamStep
+    root.appendLog(line)
   }
 
   function appendLog(line) {
@@ -583,11 +622,11 @@ Singleton {
 
   Process {
     id: streamProcess
-    stdout: SplitParser { onRead: function(line) { root.appendLog(line) } }
+    stdout: SplitParser { onRead: function(line) { root.streamLine(line) } }
     stderr: SplitParser {
       onRead: function(line) {
         if (Model.goneBox(line)) root.streamGone = true
-        root.appendLog(line)
+        root.streamLine(line)
       }
     }
 
@@ -596,6 +635,7 @@ Singleton {
       var wasCancelled = root.cancelling
       root.cancelling = false
       if (root.streamAll && !wasCancelled) { root.upgradeAllStep(root.streamGone && code === 0 ? 1 : code); return }
+      root.streamEnded = Date.now()
       root.clearBusyNotice()
       if (wasCancelled) {
         // -1, not the SIGTERM code: LogView renders any code > 0 as a red

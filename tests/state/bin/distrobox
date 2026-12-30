@@ -15,7 +15,7 @@ case "$SCENARIO $*" in
 "comma-early --version") sleep 0.6; replay 2.0.0 version; exit 0 ;;
 "comma-unknown --version") echo "distrobox version 2.0.0"; exit 1 ;;
 *" --version") replay 2.0.0 version; exit 0 ;;
-"create-taken-1 create "*) replay 1.8.2.6 dup; exit 0 ;;
+"create-taken-1 create "* | "steps-refused create "*) replay 1.8.2.6 dup; exit 0 ;;
 "create-taken-2 create "*) replay 2.0.0 dup; exit 1 ;;
 "delete-refused rm "*) replay 2.0.0 rm-fail; exit 0 ;;
 gone-*" enter --name gone "*) replay 1.8.2.6 start-gone; exit 0 ;;
@@ -24,6 +24,16 @@ gone-*" upgrade gone")
   printf %s "$(grep '^Create it now' "$FIXTURES/distrobox-1.8.2.6/start-gone.err")" >&2
   exit 0
   ;;
+esac
+
+case "$SCENARIO $*" in
+"steps-create create "* | "steps-closed create "*)
+  # Real output, slowly enough to be seen line by line.
+  while IFS= read -r line; do echo "$line" >&2; sleep 0.12; done < "$FIXTURES/distrobox-2.0.0/create.err"
+  exit 0
+  ;;
+"steps-all upgrade bad-a") echo "Container Setup Complete!" >&2; sleep 0.3 ;;
+"steps-all upgrade z") sleep 0.3; echo "Starting container...    " >&2; sleep 0.8 ;;
 esac
 
 case "$*" in

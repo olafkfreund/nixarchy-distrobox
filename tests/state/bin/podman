@@ -20,7 +20,7 @@ case "$1" in
 ps)
   if [ "$engine-$SCENARIO" = podman-engine-switch ]; then sleep 0.6; box pod-only; fi
   case "$SCENARIO" in
-  gap-upgrade) box bad-a; box z ;;
+  gap-upgrade | steps-gap | steps-all) box bad-a; box z ;;
   gap-restart) box a; box bad ;;
   stubborn | kill-fails) box stubborn ;;
   cancel-at-start) box slow; box z ;;
