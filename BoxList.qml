@@ -168,9 +168,23 @@ Item {
         }
       }
 
+      Text {
+        id: logo
+        width: Style.space(18)
+        anchors.left: stateDot.right
+        anchors.leftMargin: Style.spacing.lg
+        anchors.verticalCenter: parent.verticalCenter
+        horizontalAlignment: Text.AlignHCenter
+        text: rowSurface.row.glyph
+        textFormat: Text.PlainText
+        color: rowSurface.row.up ? root.foreground : root.dim
+        font.family: root.fontFamily
+        font.pixelSize: root.fontIcon
+      }
+
       Column {
         id: identity
-        anchors.left: stateDot.right
+        anchors.left: logo.right
         anchors.leftMargin: Style.spacing.xl
         anchors.right: rowActions.left
         anchors.rightMargin: Style.spacing.lg
@@ -190,7 +204,8 @@ Item {
 
         Text {
           width: parent.width
-          text: rowSurface.row.subtitle
+          // The row under the cursor says everything, for keys and mouse alike.
+          text: rowSurface.hasCursor ? rowSurface.row.detail : rowSurface.row.subtitle
           textFormat: Text.PlainText
           visible: text !== ""
           color: root.dim
@@ -219,23 +234,31 @@ Item {
         anchors.rightMargin: Style.spacing.md
         anchors.verticalCenter: parent.verticalCenter
         spacing: Style.spacing.xxs
+        // Hidden by opacity, not visible: the width stays, so no text moves.
+        enabled: rowSurface.hasCursor || rowSurface.row.failing
+        opacity: enabled ? 1.0 : 0.0
 
         Repeater {
           model: rowSurface.actions
 
-          delegate: PanelActionButton {
+          delegate: Row {
+            id: slot
             required property var modelData
 
-            enabled: modelData.enabled
-            opacity: modelData.enabled ? 1.0 : 0.4
-            iconText: modelData.glyph
-            tooltipText: modelData.tooltip
-            foreground: root.foreground
-            hoverColor: modelData.danger ? Commons.Color.urgent : root.foreground
-            fontFamily: root.fontFamily
-            fontSize: root.fontGlyph
-            size: Style.space(22)
-            onClicked: root.actionRequested(rowSurface.row.name, modelData.verb)
+            leftPadding: modelData.apart ? Style.spacing.xxl : 0
+
+            PanelActionButton {
+              enabled: slot.modelData.enabled
+              opacity: slot.modelData.enabled ? 1.0 : 0.4
+              iconText: slot.modelData.glyph
+              tooltipText: slot.modelData.tooltip
+              foreground: root.foreground
+              hoverColor: slot.modelData.danger ? Commons.Color.urgent : root.foreground
+              fontFamily: root.fontFamily
+              fontSize: root.fontGlyph
+              size: Style.space(22)
+              onClicked: root.actionRequested(rowSurface.row.name, slot.modelData.verb)
+            }
           }
         }
       }
