@@ -38,3 +38,8 @@ test("progressText names the step, and the place in an upgrade of all boxes", ()
   eq(Model.progressText({ step: "Upgrading packages", done: 1, total: 5, name: "fedora" }),
     "2 of 5 · fedora · Upgrading packages")
 })
+
+test("lastLine skips empty lines and the plugin's own rulers", () => {
+  eq(Model.lastLine(["$ create", "Copying blob", " ", "── exit 0 · done"]), "Copying blob")
+  eq(Model.lastLine([]), "")
+})

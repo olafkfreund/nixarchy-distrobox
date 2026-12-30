@@ -182,6 +182,9 @@ Revert the merge. No stored data or setting changes.
 - 1: `node tests/run.js` → 134 passed
 - 2 red: `tests/state/run.sh steps-create steps-refused steps-all steps-cancel steps-gap` → 5 failed
 - 2: `tests/state/run.sh` → 32 of 32 pass
+- 3: `offscreen view run` → l both ways, failure opens the log, the form is left alone, the snippet stays lines, the next job starts on the step
+- 3: `offscreen view runs of #36, #38 and #43` → 0 failed
+- 3: `node tests/run.js` → 135 passed
 
 ## Review triage
 

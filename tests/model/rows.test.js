@@ -177,4 +177,6 @@ test("footerKeys only in the list; logHint drops scrolling when nothing scrolls"
   eq(Model.logHint(true, true, false), "following   j k scroll   esc back")
   eq(Model.logHint(false, true, true), "G follow   j k scroll   esc back (keeps running)")
   eq(Model.logHint(true, false, true), "following   j k scroll   esc back (keeps running)")
+  eq(Model.logHint(true, false, true, true, false), "l log   esc back (keeps running)")
+  eq(Model.logHint(true, true, false, true, true), "following   j k scroll   l step   esc back")
 })

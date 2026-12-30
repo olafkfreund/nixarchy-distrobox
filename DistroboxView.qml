@@ -580,6 +580,11 @@ FocusScope {
           title: DistroboxState.streamTitle
           running: DistroboxState.streaming
           exitCode: DistroboxState.streamExit
+          steps: true
+          progress: DistroboxState.streamProgress
+          seconds: DistroboxState.streamSeconds
+          cancelled: DistroboxState.streamCancelled
+          started: DistroboxState.streamStarted
           foreground: root.foreground
           fontFamily: root.fontFamily
           onBackRequested: root.setMode("list")
@@ -763,7 +768,7 @@ FocusScope {
           width: parent.width
           visible: text !== "" && DistroboxState.lastError === "" && root.mode === "list"
           text: {
-            if (DistroboxState.streaming) return DistroboxState.streamTitle + " …   o to watch"
+            if (DistroboxState.streaming) return DistroboxState.streamProgress + " · " + Model.elapsedText(DistroboxState.streamSeconds) + "   o to watch"
             if (DistroboxState.streamExit >= 0) {
               return DistroboxState.streamTitle + (DistroboxState.streamExit === 0 ? " finished" : " failed") +
                 "   o shows the log"

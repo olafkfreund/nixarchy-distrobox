@@ -47,7 +47,7 @@ var SHORTCUTS = [
   { group: "All boxes", keys: "S", text: "Stop every running box" },
 
   { group: "Panel", keys: "K", text: "Cancel the running operation and free the lock" },
-  { group: "Panel", keys: "o", text: "Show the create / upgrade log" },
+  { group: "Panel", keys: "o", text: "Show the progress and log of a create / upgrade" },
   { group: "Panel", keys: "u", text: "Refresh now" },
   { group: "Panel", keys: "?", text: "Show this list" },
 
@@ -56,6 +56,7 @@ var SHORTCUTS = [
   { group: "Create form", keys: "enter", text: "Create the box" },
   { group: "Create form", keys: "esc", text: "Cancel" },
 
+  { group: "Log", keys: "l", text: "Switch between the current step and the full log" },
   { group: "Log", keys: "j  k", text: "Scroll (stops following)" },
   { group: "Log", keys: "G  end", text: "Jump to the end and follow" },
   { group: "Log", keys: "esc", text: "Back to the list; the job keeps running" }
@@ -189,6 +190,14 @@ function streamStep(line) {
   if (setup[1] === "Starting container") return "Starting the box"
   return /^(Installing basic packages$|Setting up |Integrating host's |Ensuring user's access$)/.test(setup[1])
     ? "Setting up the box" : ""
+}
+
+// The newest line worth showing on its own: not empty, not one of our rulers.
+function lastLine(lines) {
+  for (var i = (lines ? lines.length : 0) - 1; i >= 0; i--) {
+    if (trim(lines[i]) && String(lines[i]).indexOf("──") !== 0) return trim(lines[i])
+  }
+  return ""
 }
 
 function elapsedText(seconds) {
@@ -575,7 +584,9 @@ function footerKeys(mode, mutating) {
 
 // The log's own key hint. Scrolling and following only mean something when
 // the text is taller than the view.
-function logHint(follow, overflows, running) {
+function logHint(follow, overflows, running, steps, lines) {
+  if (steps) return (lines ? logHint(follow, overflows, running).replace("esc back", "l step   esc back")
+    : "l log   esc back" + (running ? " (keeps running)" : ""))
   var keys = overflows || running ? (follow ? "following   " : "G follow   ") + "j k scroll   esc back" : "esc back"
   return keys + (running ? " (keeps running)" : "")
 }
