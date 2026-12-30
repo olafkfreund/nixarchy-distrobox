@@ -514,12 +514,14 @@ function errorText(raw) {
 // process Quickshell spawns otherwise shares the SHELL's group, and signalling
 // that would kill the shell and every other plugin's helpers.
 //
-// Null unless the pid is a positive integer -- `kill -- -0` would signal the
-// caller's own group, which is exactly the accident this prevents.
-function killGroupArgv(pid) {
+// Null unless the pid is an integer above 1 -- `kill -- -0` would signal the
+// caller's own group and `-1` every process of the user, which is exactly the
+// accident this prevents. TERM asks; KILL is for a command that ignored it.
+function killGroupArgv(pid, signal) {
   var n = Number(pid)
-  if (!isFinite(n) || Math.floor(n) !== n || n <= 0) return null
-  return ["kill", "-TERM", "--", "-" + String(n)]
+  if (!isFinite(n) || Math.floor(n) !== n || n < 2) return null
+  if (signal !== "TERM" && signal !== "KILL") return null
+  return ["kill", "-" + signal, "--", "-" + String(n)]
 }
 
 // Run a command in its own session, so cancelling it can reach everything it

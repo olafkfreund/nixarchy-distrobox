@@ -13,7 +13,8 @@ trap 'rm -rf "$work"' EXIT
 
 scenarios=("$@")
 if [ ${#scenarios[@]} -eq 0 ]; then
-  scenarios=(basic engine-switch stale-homes gap-upgrade gap-restart cancel-at-start)
+  scenarios=(basic engine-switch stale-homes gap-upgrade gap-restart cancel-at-start
+    stubborn no-late-kill)
 fi
 
 mkdir -p "$work/config" "$work/run"

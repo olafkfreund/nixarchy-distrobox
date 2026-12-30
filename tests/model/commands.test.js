@@ -61,11 +61,15 @@ test("only the cancellable mutations get their own session", () => {
 })
 
 test("killGroupArgv signals the group, and never the caller's own", () => {
-  eq(Model.killGroupArgv(1857850), ["kill", "-TERM", "--", "-1857850"])
+  eq(Model.killGroupArgv(1857850, "TERM"), ["kill", "-TERM", "--", "-1857850"])
+  eq(Model.killGroupArgv(1857850, "KILL"), ["kill", "-KILL", "--", "-1857850"])
   // `kill -- -0` signals the CALLER's process group: the shell and every
-  // other plugin's helpers. It must be impossible to build.
-  for (const bad of [0, -1, undefined, null, "", NaN, Infinity, 1.5, "0", "$(id)"])
-    eq(Model.killGroupArgv(bad), null, JSON.stringify(bad))
+  // other plugin's helpers. `-1` is every process of the user. It must be
+  // impossible to build either.
+  for (const bad of [0, 1, "1", -1, undefined, null, "", NaN, Infinity, 1.5, "0", "$(id)"])
+    eq(Model.killGroupArgv(bad, "KILL"), null, JSON.stringify(bad))
+  for (const bad of [undefined, "", "HUP", "9", "-KILL"])
+    eq(Model.killGroupArgv(1857850, bad), null, JSON.stringify(bad))
 })
 
 test("stop takes several names; rm is --force without --yes or --rm-home", () => {

@@ -230,6 +230,9 @@ tests watch added.
 - 2: `tests/state/run.sh engine-switch stale-homes` → both pass, three runs in a row
 - 3 red: `tests/state/run.sh gap-upgrade gap-restart` → both FAIL; TypeError in the next step, still busy after the cancel
 - 3: `tests/state/run.sh gap-upgrade gap-restart cancel-at-start` → all pass, three runs in a row
+- 4 red: `tests/state/run.sh stubborn` → FAIL; lock still held after the cancel, its child survived
+- 4: `node tests/run.js` → 103 passed, 0 failed
+- 4: `tests/state/run.sh stubborn no-late-kill` → both pass, three runs in a row
 
 ## Review triage
 

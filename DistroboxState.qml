@@ -195,10 +195,30 @@ Singleton {
   // Skipped silently when the pid is not yet assigned; the SIGTERM still
   // happens.
   function killGroup(proc) {
-    var argv = Model.killGroupArgv(proc.processId)
+    var argv = Model.killGroupArgv(proc.processId, "TERM")
     if (!argv || killProcess.running) return
     killProcess.command = argv
     killProcess.running = true
+  }
+
+  // TERM can be ignored, and then the lock would be held for as long as the
+  // command likes. Started by cancel(), stopped by the exit it waits for, so
+  // it only fires on the very process that was cancelled.
+  property int killDelayMs: 10000
+  Timer {
+    id: killTimer
+    property var proc: null
+    property var pid: null
+    property string label: ""
+    interval: root.killDelayMs
+    onTriggered: {
+      if (!proc.running || proc.processId !== pid) return
+      var argv = Model.killGroupArgv(pid, "KILL")
+      if (!argv) return
+      forceKillProcess.command = argv
+      forceKillProcess.running = true
+      root.lastError = label + " did not stop, so it was killed"
+    }
   }
 
   function cancel() {
@@ -223,16 +243,15 @@ Singleton {
       if (root.active || root.background) root.refresh()
       return true
     }
+    killTimer.proc = target.process === "stream" ? streamProcess : actionProcess
+    killTimer.pid = killTimer.proc.processId
+    killTimer.label = target.label
+    killTimer.restart()
     // The group first, then the process itself. `running = false` SIGTERMs
     // only what we spawned, which is the head of a bash chain; the group
     // signal is what reaches the engine at the end of it.
-    if (target.process === "stream") {
-      root.killGroup(streamProcess)
-      streamProcess.running = false
-    } else {
-      root.killGroup(actionProcess)
-      actionProcess.running = false
-    }
+    root.killGroup(killTimer.proc)
+    killTimer.proc.running = false
     return true
   }
 
@@ -450,6 +469,7 @@ Singleton {
     stderr: StdioCollector { id: actionErr; waitForEnd: true }
 
     onExited: function(code) {
+      killTimer.stop()
       var cancelled = root.cancelling
       root.cancelling = false
       if (root.queue.length === 0 || code !== 0) root.clearBusyNotice()
@@ -482,6 +502,7 @@ Singleton {
     stderr: SplitParser { onRead: function(line) { root.appendLog(line) } }
 
     onExited: function(code) {
+      killTimer.stop()
       var wasCancelled = root.cancelling
       root.cancelling = false
       if (root.streamAll && !wasCancelled) { root.upgradeAllStep(code); return }
@@ -512,6 +533,8 @@ Singleton {
 
   // Fire-and-forget, like copyProcess: cancel() must never wait on it.
   Process { id: killProcess }
+  // Its own process: the TERM one could still be busy.
+  Process { id: forceKillProcess }
 
   // The user's own templates (#8). Read and parsed here, never handed to
   // distrobox; a missing file is simply no templates.
