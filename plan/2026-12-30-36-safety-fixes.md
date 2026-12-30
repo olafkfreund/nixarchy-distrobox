@@ -223,6 +223,9 @@ Revert the PR. Nothing is stored on disk and no box is changed by it.
 - Step 4: the panel says "was killed" only after the exit. Until then it says
   it is killing the command, and another `K` sends KILL again. Scenario
   kill-fails covers it (diff review F4).
+- The branch started from a `main` five commits old. `origin/main` was merged
+  in (b29d5ea) and every check run again; without it the colours were wrong on
+  Qt 6.12, which #33 had already fixed.
 
 ## Evidence
 
@@ -250,9 +253,22 @@ tests watch added.
 - O1: `tests/state/run.sh engine-switch stale-homes` → pass
 - O2: `tests/state/run.sh delete-same delete-replaced delete-no-id delete-engine-changed` → pass
 - O3: `tests/state/run.sh gap-upgrade gap-restart cancel-at-start` → pass
-- O4: offscreen view run → 23 of 23 pass; the manual pass on the desktop is still to do
+- O4: offscreen view run → 23 of 23 pass; the manual pass on the desktop, below, too
 - O5: `tests/state/run.sh stubborn` → pass
 - O6: `tests/state/run.sh no-late-kill` and `node tests/run.js` → pass
+
+Manual pass on p620, 2026-12-30, boxes `t1` and `t2`:
+
+- Menu and popup, on b29d5ea: Enter on Cancel over a filled form, held for a
+  second, creates nothing and typing goes on in the same field; the sheet takes
+  `j` and Esc over the form, and Tab does not leave it in the popup; a delete in
+  the popup removes only `t1` (podman).
+- Before the merge, same state code: the same from the filter and the log; Left,
+  Right and Esc on the question; a delete on docker; and a `t2` replaced while
+  its question was open: "t2 was replaced since you were asked; nothing was
+  deleted".
+- Not done live: the sheet over the copied snippet, because it overwrites the
+  owner's clipboard. The offscreen run covers it.
 
 ## Review triage
 
@@ -267,6 +283,6 @@ tests watch added.
 
 - codex-diff r1: 4 findings
 - codex-diff r1 F1 [blocker] the state harness goes on without a temporary folder => fixed (2d790c1)
-- codex-diff r1 F2 [blocker] the keyboard pass on the live popup and menu is not done => open: needs the owner's desktop, before the merge
+- codex-diff r1 F2 [blocker] the keyboard pass on the live popup and menu is not done => fixed (plan/2026-12-30-36-safety-fixes.md)
 - codex-diff r1 F3 the state harness ignores how qs exits => fixed (2d790c1)
 - codex-diff r1 F4 "was killed" is said before the kill is known to work, and K cannot retry => fixed (2d790c1)
