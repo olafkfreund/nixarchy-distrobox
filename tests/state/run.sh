@@ -13,7 +13,7 @@ trap 'rm -rf "$work"' EXIT
 
 scenarios=("$@")
 if [ ${#scenarios[@]} -eq 0 ]; then
-  scenarios=(basic)
+  scenarios=(basic engine-switch stale-homes)
 fi
 
 mkdir -p "$work/config" "$work/run"

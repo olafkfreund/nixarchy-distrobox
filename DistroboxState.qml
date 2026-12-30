@@ -96,6 +96,7 @@ Singleton {
     if (listProcess.running) return
     root.loading = true
     root.polls += 1
+    listProcess.engine = root.engine
     listProcess.command = Model.listArgv(root.engine)
     listProcess.running = true
   }
@@ -125,7 +126,19 @@ Singleton {
     root.rawBoxes = []
     root.homes = ({})
     root.homesKey = ""
+    root.everLoaded = false
     if (root.active || root.background) root.refresh()
+  }
+
+  // True when a query was started for an engine that is no longer selected.
+  // Its answer is about other boxes, so the caller drops it: shown under this
+  // engine, a delete could hit a box of the same name. The switch could not
+  // start its own query while this one ran, so ask again now.
+  function stale(proc) {
+    if (proc.engine === root.engine) return false
+    root.homesKey = ""
+    if (root.active || root.background) Qt.callLater(root.refresh)
+    return true
   }
 
   // Homes are one inspect per change of the set of boxes, never per poll.
@@ -135,6 +148,7 @@ Singleton {
     root.homesKey = key
     var argv = Model.inspectHomesArgv(root.engine, names)
     if (!argv) { root.homes = ({}); return }
+    homesProcess.engine = root.engine
     homesProcess.command = argv
     homesProcess.running = true
   }
@@ -371,11 +385,13 @@ Singleton {
 
   Process {
     id: listProcess
+    property string engine: ""
     stdout: StdioCollector { id: listOut; waitForEnd: true }
     stderr: StdioCollector { id: listErr; waitForEnd: true }
 
     onExited: function(code) {
       root.loading = false
+      if (root.stale(listProcess)) return
       root.everLoaded = true
       if (code !== 0) {
         root.reachable = false
@@ -395,8 +411,10 @@ Singleton {
 
   Process {
     id: homesProcess
+    property string engine: ""
     stdout: StdioCollector { id: homesOut; waitForEnd: true }
     onExited: function(code) {
+      if (root.stale(homesProcess)) return
       // A box removed between list and inspect makes inspect fail, but it
       // still prints the others; take what came back.
       root.homes = Model.parseHomes(homesOut.text)

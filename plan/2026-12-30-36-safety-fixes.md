@@ -223,6 +223,8 @@ tests watch added.
 
 - 1: `tests/state/run.sh basic` → pass basic
 - 1: `nix flake check` → all checks passed
+- 2 red: `tests/state/run.sh engine-switch stale-homes` → both FAIL; docker showed pod-only and shared
+- 2: `tests/state/run.sh engine-switch stale-homes` → both pass, three runs in a row
 
 ## Review triage
 
