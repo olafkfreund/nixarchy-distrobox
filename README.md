@@ -31,11 +31,12 @@ screenshots and recordings. The walkthrough, from install to troubleshooting, is
   everything labelled `manager=distrobox`, because `distrobox list` has no
   machine-readable output. Running boxes come first. A box that failed shows
   red. A box you stopped shows as *Stopped*, not as an error. Each row shows
-  the image and the home directory (`~` when the box shares yours).
+  the distro's logo and name, and the home directory when it is an unusual one.
+  The selected row shows its full image, its home and its buttons.
 - **Starts a box properly.** Start waits for distrobox's own first-run setup
   (`distrobox enter -T -- true`) instead of returning while the box is still
   installing its packages, so Enter afterwards drops straight into a shell.
-- **Creates from a form.** The common fields come first: name, image (picked
+- **Creates from a form**, opened with `c` or the **New box** button. The common fields come first: name, image (picked
   from a list of fully qualified toolbox images, or typed), home, extra
   packages, init and NVIDIA. Everything else sits behind Advanced: hostname,
   clone, volumes, engine flags, init and pre-init hooks, platform, the six
