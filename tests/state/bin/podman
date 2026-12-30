@@ -5,7 +5,11 @@ engine=${FAKE_ENGINE:-podman}
 echo "$engine $*" >> "$FAKE_LOG"
 
 # 64 characters like a real ID, different per engine and box.
-id_of() { printf '%s' "$engine-$1" | sha256sum | cut -d' ' -f1; }
+id_of() { printf '%s' "$engine-$1$made" | sha256sum | cut -d' ' -f1; }
+
+# From the second list on, the box is another one with the same name.
+made=
+[ "$SCENARIO" = home-recreated ] && [ "$(grep -c '^podman ps' "$FAKE_LOG")" -gt 1 ] && made=-again
 
 box() {
   printf '{"ID":"%s","Names":"%s","Image":"docker.io/library/debian:12","State":"running","Status":"Up 2 hours"}\n' \
@@ -32,7 +36,11 @@ inspect)
   case "$format" in
   *HOME=*)
     [ "$engine-$SCENARIO" = podman-stale-homes ] && sleep 0.9
-    for name in "$@"; do printf '%s\t/home/%s\n' "$name" "$engine"; done
+    [ "$SCENARIO" = home-retry ] && [ "$(grep -c 'HOME=' "$FAKE_LOG")" -eq 1 ] && exit 125
+    for name in "$@"; do
+      [[ $format == *.Id* ]] && key=$(id_of "$name") || key=$name
+      printf '%s\t/home/%s\n' "$key" "$engine$made"
+    done
     ;;
   *)
     id=$(id_of "$1")

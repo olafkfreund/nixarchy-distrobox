@@ -210,9 +210,9 @@ function shortId(value) {
 // fields as plain JSON strings, one object per line.
 var BOX_FORMAT = '{"ID":{{json .ID}},"Names":{{json .Names}},"Image":{{json .Image}},"State":{{json .State}},"Status":{{json .Status}}}'
 
-// One line per box: its name, a tab, and the HOME distrobox gave it. Read the
+// One line per box: its full ID, a tab, and the HOME distrobox gave it. Read the
 // same way distrobox-rm reads it, from the container's environment.
-var HOME_FORMAT = '{{.Name}}\t{{range .Config.Env}}{{if and (ge (len .) 5) (eq (slice . 0 5) "HOME=")}}{{slice . 5}}{{end}}{{end}}'
+var HOME_FORMAT = '{{.Id}}\t{{range .Config.Env}}{{if and (ge (len .) 5) (eq (slice . 0 5) "HOME=")}}{{slice . 5}}{{end}}{{end}}'
 
 function parseJsonLines(raw) {
   var lines = String(raw || "").split("\n")
@@ -234,9 +234,9 @@ function parseHomes(raw) {
   for (var i = 0; i < lines.length; i++) {
     var tab = lines[i].indexOf("\t")
     if (tab === -1) continue
-    var name = normalizeName(lines[i].substring(0, tab))
+    var id = trim(lines[i].substring(0, tab))
     var home = trim(lines[i].substring(tab + 1))
-    if (isBoxName(name) && home) out[name] = home
+    if (isContainerId(id) && home) out[id] = home
   }
   return out
 }
@@ -283,12 +283,14 @@ function normalizeBox(raw, homes, hostHome) {
   var state = trim(raw && raw.State).toLowerCase()
   var status = sanitize(raw && raw.Status, 64)
   var code = exitCode(status)
-  var home = homes && homes[name] ? homes[name] : ""
-  var image = sanitize(raw && raw.Image, 160)
+  var fullId = trim(raw && raw.ID)
+  var home = homes && homes[fullId] ? homes[fullId] : ""
+  // As long as isImageRef accepts, or p could not name the image.
+  var image = sanitize(raw && raw.Image, 255)
   return {
     id: shortId(raw && raw.ID),
     // Untruncated: what a delete compares, so it only removes this container.
-    fullId: trim(raw && raw.ID),
+    fullId: fullId,
     name: name,
     image: image,
     shortImage: shortImage(image),
@@ -804,8 +806,10 @@ function nixAttrName(name) {
   return bare ? name : "\"" + name + "\""
 }
 
+// null for an image known only by its digest too: isImageRef reads "sha256:…" as
+// a name and a tag, and nothing can pull that.
 function promoteSnippet(name, image, engine) {
-  if (!isBoxName(name) || !isImageRef(image)) return null
+  if (!isBoxName(name) || !isImageRef(image) || image.indexOf("sha256:") === 0) return null
   return "programs.nixarchy.services.boxes.machines." + nixAttrName(name) + " = {\n" +
     "  image = \"" + image + "\";\n" +
     "  # Add whatever else this box needs -- additional_packages, init_hooks,\n" +
@@ -849,7 +853,8 @@ function allowsVerb(row, verb, lock) {
 
 function removeMessage(box, hostHome) {
   if (!box) return ""
-  var home = box.home && box.home !== trim(hostHome).replace(/\/+$/, "")
+  var home = !box.home ? "Its home directory could not be read; it is kept."
+    : box.home !== trim(hostHome).replace(/\/+$/, "")
     ? "Its home directory " + box.home + " is kept."
     : "It shares your home directory, which is not touched."
   return "Delete the box “" + box.name + "”? " + home

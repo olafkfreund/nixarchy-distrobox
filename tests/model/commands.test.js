@@ -144,10 +144,16 @@ test("actionsFor offers start or stop by state and locks mutations", () => {
 })
 
 test("removeMessage says the home directory is kept", () => {
-  const custom = box({}, { fedora: "/home/user/boxes/f" })
+  const id = box({}).fullId
+  const custom = box({}, { [id]: "/home/user/boxes/f" })
   ok(Model.removeMessage(custom, "/home/user").indexOf("/home/user/boxes/f is kept") !== -1)
-  const shared = box({}, { fedora: "/home/user" })
+  const shared = box({}, { [id]: "/home/user" })
   ok(Model.removeMessage(shared, "/home/user").indexOf("shares your home") !== -1)
+  // Another container's home, even under the same name, is not this box's.
+  for (const homes of [{}, { other: "/home/user/boxes/f", fedora: "/home/user" }]) {
+    const text = Model.removeMessage(box({}, homes), "/home/user")
+    ok(/could not be read; it is kept/.test(text) && !/shares|boxes\/f/.test(text), text)
+  }
   eq(Model.stopAllMessage(1), "Stop 1 running box?")
   eq(Model.stopAllMessage(3), "Stop 3 running boxes?")
 })
@@ -239,3 +245,14 @@ test("busyText names the operation and the key that gets the lock back", () => {
   eq(Model.busyText(false, "", "stopping", ""), "Busy: stopping — K to cancel")
 })
 
+
+test("promoteSnippet takes any image name that fits, but not a bare digest", () => {
+  const long = "registry.example.org/" + "a".repeat(255 - "registry.example.org/".length - 4) + ":1.2"
+  eq(long.length, 255)
+  const kept = box({ Image: long }).image
+  eq(kept, long)
+  ok(Model.promoteSnippet("t1", kept).indexOf(long) !== -1)
+  const digest = "sha256:" + "a".repeat(64)
+  eq(Model.promoteSnippet("t1", digest), null)
+  ok(Model.promoteSnippet("t1", "quay.io/a/b@" + digest) !== null)
+})

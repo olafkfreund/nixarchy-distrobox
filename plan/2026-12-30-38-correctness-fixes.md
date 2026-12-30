@@ -177,6 +177,10 @@ None yet.
 - 1: `node tests/run.js` → 121 passed
 - 2 red: `node tests/run.js` → 3 failed: expanded paths, option-like packages, inertField
 - 2: `node tests/run.js` → 124 passed
+- 3 red: `node tests/run.js` → 4 failed; `tests/state/run.sh home-recreated home-retry` → both fail, the old home stays
+- 3: `node tests/run.js` → 125 passed
+- 3: `tests/state/run.sh home-recreated home-retry stale-homes delete-engine-changed` → all pass
+- 3: `podman and docker: list ID compared with inspect .Id` → the same 64 characters
 
 ## Review triage
 

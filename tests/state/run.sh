@@ -13,7 +13,7 @@ trap 'rm -rf "$work"' EXIT
 
 scenarios=("$@")
 if [ ${#scenarios[@]} -eq 0 ]; then
-  scenarios=(basic engine-switch stale-homes gap-upgrade gap-restart cancel-at-start
+  scenarios=(basic engine-switch stale-homes home-recreated home-retry gap-upgrade gap-restart cancel-at-start
     stubborn kill-fails no-late-kill delete-same delete-replaced delete-no-id delete-engine-changed
     version-1 version-2 delete-refused create-taken-1 create-taken-2
     gone-start gone-restart gone-upgrade gone-upgrade-all comma-early comma-unknown)
@@ -81,7 +81,7 @@ for scenario in "${scenarios[@]}"; do
   comma-unknown) ran "distrobox create --yes --name t1 --image quay.io/a/b:1 --volume /a:/b:ro,z" 1 ;;
   delete-same) ran "distrobox rm --force shared" 1 ;;
   delete-replaced | delete-no-id) never '^distrobox rm' ;;
-  delete-engine-changed) never '^distrobox rm|^[a-z]+ inspect .*[iI][dD]\}\}' ;;
+  delete-engine-changed) never '^distrobox rm|^[a-z]+ inspect .*--format \{\{\.Id\}\} ' ;;
   esac
 
   if [ $ok -eq 1 ]; then echo "pass $scenario"
