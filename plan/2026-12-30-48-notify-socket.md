@@ -25,11 +25,12 @@ One plan instead of the three artifacts `AGENTS.md` asks for: no step is heavy. 
 
 ## Why
 
-A box started from the plugin inherits `NOTIFY_SOCKET` from the desktop's service. podman's `conmon` then announces
-itself as that service's main process, and when the box stops, the whole desktop session ends. It happened on p620 on
+A box started from the plugin inherits `NOTIFY_SOCKET` from the desktop's service. podman then makes its
+`conmon` that service's main process, and when the box stops, the whole desktop session ends. It happened on p620 on
 2026-12-30 at 19:45:20, and it was reproduced in a VM. The cause in the desktop itself is olafkfreund/nixarchy#2474.
 
-`AGENTS.md` also tells agents only how to work on the plugin, not how to install, configure and use it for somebody.
+`AGENTS.md` tells agents how to work on the plugin and install a test copy, not how to install, configure and use it for
+somebody.
 
 ## Proposed outcome
 
@@ -44,7 +45,8 @@ itself as that service's main process, and when the box stops, the whole desktop
 - The direct engine calls (`ps`, `inspect`) start no container and stay as they are.
 - `AGENTS.md` gets one section, "Installing, configuring and using it", near the top. It holds the commands an agent
   needs and links to `README.md` and `docs/usage.md` for the rest, so the settings table is not kept twice. It says what
-  an agent must ask first: a delete is final and has no command in the plugin, and a stop ends what runs in the box.
+  an agent must ask first: a stop ends what runs in the box, and a delete is final. Delete is the `x` key with its
+  question; the command interface has `start` and `stopAll` but no delete.
 
 Rejected: clearing the variable once for the whole shell (Quickshell cannot unset its own environment, and other plugins
 would still need nixarchy#2474); `podman --sdnotify=ignore` (distrobox gives no way to pass it on `start`).
@@ -57,8 +59,8 @@ the PR says to check the main process first.
 | Outcome | Proven by | When |
 |---|---|---|
 | O1 the variable is gone | `node tests/run.js` for every command builder; `tests/state/run.sh basic` with `NOTIFY_SOCKET` set, where the fake distrobox logs it if it sees it | pre-merge |
-| O2 the session survives | a VM with a stand-in unit (`Type=notify`, `NotifyAccess=all`, `KillMode=mixed`): start a box with the exact argv `Model.startArgv` builds, delete it with `Model.removeArgv`; the old argv ends the unit, the new one does not | pre-merge |
-| O3 the guide for agents | each command in the new section is run or found in the source | pre-merge |
+| O2 the session survives | a VM with a stand-in unit (`Type=notify`, `NotifyAccess=all`, `KillMode=mixed`): for the old and the new argv, a fresh unit and a fresh stopped box. The unit itself runs the exact `Model.startArgv`; `Model.removeArgv` runs outside it. `MainPID` and `InvocationID` are read before the start, with the box seen running, and after the box is seen gone. Old: `MainPID` becomes conmon and the unit fails. New: both values unchanged and the unit active | pre-merge |
+| O3 the guide for agents | the section covers install, configure, use and check; each command is run or found in the source, and each action is compared with its entry point (`Panel.qml`, `DistroboxView.qml`) | pre-merge |
 
 ## Steps
 
@@ -102,3 +104,8 @@ None yet.
 ## Evidence
 
 ## Review triage
+
+- codex-plan r1: 3 findings
+- codex-plan r1 F1 an active unit does not prove its main process survived => fixed (plan/2026-12-30-48-notify-socket.md)
+- codex-plan r1 F2 delete does exist in the plugin, only not as a command, and the check for O3 would miss that => fixed (plan/2026-12-30-48-notify-socket.md)
+- codex-plan r1 F3 podman, not conmon, may send the message => fixed (plan/2026-12-30-48-notify-socket.md)
