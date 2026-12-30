@@ -111,7 +111,7 @@ test("a full form round-trips to the documented argv, with ~ expanded", () => {
     noEntry: true
   }), "docker", boxes, HOME)
   eq(argv, [
-    "setsid", "env", "DBX_CONTAINER_MANAGER=docker", "DBX_NON_INTERACTIVE=0", "distrobox", "create", "--yes",
+    "setsid", "env", "-u", "NOTIFY_SOCKET", "DBX_CONTAINER_MANAGER=docker", "DBX_NON_INTERACTIVE=0", "distrobox", "create", "--yes",
     "--name", "t1",
     "--image", "quay.io/toolbx/ubuntu-toolbox:24.04",
     "--hostname", "t1",

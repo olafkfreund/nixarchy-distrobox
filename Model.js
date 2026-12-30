@@ -677,8 +677,11 @@ function engineFor(value) {
 // podman, and a docker user's `x` could delete a podman box of the same name.
 // DBX_NON_INTERACTIVE=0 overrides an inherited 1, with which enter and upgrade
 // create a missing box without asking.
+// NOTIFY_SOCKET is the desktop service's, inherited through the bar. podman
+// would use it to make the box's conmon that service's main process, and
+// stopping the box would then end the whole session.
 function dbx(engine) {
-  return ["env", "DBX_CONTAINER_MANAGER=" + engineFor(engine), "DBX_NON_INTERACTIVE=0"]
+  return ["env", "-u", "NOTIFY_SOCKET", "DBX_CONTAINER_MANAGER=" + engineFor(engine), "DBX_NON_INTERACTIVE=0"]
 }
 
 function versionArgv(engine) {

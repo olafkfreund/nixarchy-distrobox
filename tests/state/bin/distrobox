@@ -2,6 +2,7 @@
 # A pretend distrobox: the box name decides how the command behaves, and some
 # scenarios replay what a real version printed (tests/fixtures).
 echo "distrobox $*" >> "$FAKE_LOG"
+[ -z "${NOTIFY_SOCKET:-}" ] || echo "LEAK NOTIFY_SOCKET" >> "$FAKE_LOG"
 
 # replay VERSION CASE: no newline at the end, and nothing after it.
 replay() {

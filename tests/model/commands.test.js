@@ -1,6 +1,6 @@
 const { test, eq, ok, box, Model } = require("../harness.js")
 
-const ENGINE = ["env", "DBX_CONTAINER_MANAGER=podman", "DBX_NON_INTERACTIVE=0"]
+const ENGINE = ["env", "-u", "NOTIFY_SOCKET", "DBX_CONTAINER_MANAGER=podman", "DBX_NON_INTERACTIVE=0"]
 // A cancellable mutation runs in its own session, so cancelling it can signal
 // the whole group. `enter` and the read-only calls deliberately do not.
 const PREFIX = ["setsid"].concat(ENGINE)
@@ -25,14 +25,14 @@ test("every distrobox argv starts with the engine, and the engine is never user 
     starts(argv, PREFIX)
     ok(argv.every(a => typeof a === "string"))
   }
-  starts(Model.removeArgv("docker", "f"), ["setsid", "env", "DBX_CONTAINER_MANAGER=docker", "DBX_NON_INTERACTIVE=0"])
+  starts(Model.removeArgv("docker", "f"), ["setsid", "env", "-u", "NOTIFY_SOCKET", "DBX_CONTAINER_MANAGER=docker", "DBX_NON_INTERACTIVE=0"])
   starts(Model.removeArgv("$(id)", "f"), PREFIX)
 })
 
 test("enter runs distrobox inside the terminal, with the engine", () => {
   eq(Model.enterArgv("docker", "f"), [
     "omarchy-launch-tui", "--app-id=org.omarchy.distrobox-enter",
-    "env", "DBX_CONTAINER_MANAGER=docker", "DBX_NON_INTERACTIVE=0", "distrobox", "enter", "f"
+    "env", "-u", "NOTIFY_SOCKET", "DBX_CONTAINER_MANAGER=docker", "DBX_NON_INTERACTIVE=0", "distrobox", "enter", "f"
   ])
 })
 
@@ -98,7 +98,7 @@ test("upgrade one", () => {
 })
 
 test("the version check asks the same distrobox", () => {
-  eq(Model.versionArgv("docker"), ["env", "DBX_CONTAINER_MANAGER=docker", "DBX_NON_INTERACTIVE=0", "distrobox", "--version"])
+  eq(Model.versionArgv("docker"), ["env", "-u", "NOTIFY_SOCKET", "DBX_CONTAINER_MANAGER=docker", "DBX_NON_INTERACTIVE=0", "distrobox", "--version"])
 })
 
 test("restart is stop then start", () => {
@@ -209,8 +209,8 @@ test("copyTextArgv carries any text as one argv element", () => {
 
 test("upgrade all is one upgrade per box, and any bad name refuses the lot", () => {
   eq(Model.upgradeAllArgvs("docker", ["a", "b"]), [
-    ["setsid", "env", "DBX_CONTAINER_MANAGER=docker", "DBX_NON_INTERACTIVE=0", "distrobox", "upgrade", "a"],
-    ["setsid", "env", "DBX_CONTAINER_MANAGER=docker", "DBX_NON_INTERACTIVE=0", "distrobox", "upgrade", "b"]
+    ["setsid", "env", "-u", "NOTIFY_SOCKET", "DBX_CONTAINER_MANAGER=docker", "DBX_NON_INTERACTIVE=0", "distrobox", "upgrade", "a"],
+    ["setsid", "env", "-u", "NOTIFY_SOCKET", "DBX_CONTAINER_MANAGER=docker", "DBX_NON_INTERACTIVE=0", "distrobox", "upgrade", "b"]
   ])
   eq(Model.upgradeAllArgvs("podman", []), null)
   eq(Model.upgradeAllArgvs("podman", null), null)
