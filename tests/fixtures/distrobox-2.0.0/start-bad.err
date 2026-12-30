@@ -1,0 +1,2 @@
+Error: unable to start container "b3bac3ca14e9d12f7b7d4c4f39c0c1a245410994e149ef72602709703dc77c9c": crun: cannot stat `/home/dev/gone2`: No such file or directory: OCI runtime attempted to invoke a command that was not found
+2026/12/30 17:20:36 failed to execute enter command: failed to enter the container: failed to start container: error running the interactive command :exit status 125

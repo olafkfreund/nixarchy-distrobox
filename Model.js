@@ -141,6 +141,25 @@ function createRefusal(lines) {
   return ""
 }
 
+// The number from `distrobox --version`: "distrobox: 1.8.2.5" from 1.8,
+// "distrobox version 2.0.0" from 2.0. Anything else ("dev") is unknown.
+function parseVersion(text) {
+  var match = /^distrobox(?::| version) v?(\d\S*)$/m.exec(stripAnsi(String(text || "")))
+  return match ? match[1] : ""
+}
+
+// The box was not there: distrobox asked whether to create it. It got "n" and
+// exits 0, as if all went well.
+function goneBox(text) {
+  return /^Create it now, out of image \S+\? \[Y\/n\]/m.test(stripAnsi(String(text || "")))
+}
+
+// distrobox 2.0 prints a failed delete on stdout and exits 0. The reason, or "".
+function deleteRefusal(text) {
+  var match = /^error deleting \S+: .*$/m.exec(stripAnsi(String(text || "")))
+  return match ? errorText(/\bError\b/.test(match[0]) ? match[0] : unwrapped(match[0])) : ""
+}
+
 function capLine(line) {
   var text = String(line === undefined || line === null ? "" : line)
   return text.length > LINE_CAP ? text.substring(0, LINE_CAP - 1) + "…" : text
@@ -483,18 +502,34 @@ function emptyText(state) {
   return "No boxes yet — press c to create one"
 }
 
+var GO_TIMESTAMP = /^\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d /
+
+// distrobox 2's reason without the timestamp and the wrappers in front of it.
+// Something always stays: a wrapper only goes when text follows it.
+function unwrapped(line) {
+  var text = line.replace(GO_TIMESTAMP, "")
+  var wrapper = /^(?:failed (?:to|while) [^:]*|error [a-z]+ing [^:]*|[a-z ]*command (?:failed|execution failed)|err): +(?=\S)/
+  while (wrapper.test(text)) text = text.replace(wrapper, "")
+  return text
+}
+
 // The engine's or distrobox's own error text, cut to the one line that says
 // something. distrobox prints its progress ("Starting container... [ OK ]")
 // on stderr before the failure, so the last "Error" line wins; the first
 // meaningful line is only the fallback.
+//
+// distrobox 2 logs through Go: "2026/12/30 17:21:41 failed to …: failed to …:
+// the reason". Without an "Error", such a line beats the first one.
 function errorText(raw) {
   var lines = String(raw || "").split("\n")
   var first = ""
+  var logged = ""
   var lastError = ""
   for (var i = 0; i < lines.length; i++) {
     var line = trim(stripAnsi(lines[i]))
     if (!line || /^\+ /.test(line)) continue
     if (!first) first = line
+    if (GO_TIMESTAMP.test(line)) logged = line
     // distrobox puts it at the end of a progress line
     // ("Firing up init system...  Error: could not …"), so look anywhere in
     // the line. "An error occurred" is its generic sign-off, not the reason.
@@ -504,7 +539,7 @@ function errorText(raw) {
       if (!/^Error: An error occurred$/i.test(message)) lastError = message
     }
   }
-  var chosen = lastError || first
+  var chosen = lastError || unwrapped(logged) || first
   return chosen ? sanitize(chosen.replace(/^Error(?: response from daemon)?:\s*/i, ""), 160) : ""
 }
 

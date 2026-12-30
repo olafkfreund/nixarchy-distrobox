@@ -1,0 +1,3 @@
+Error: no such container "v1-gone"
+Create it now, out of image registry.fedoraproject.org/fedora-toolbox:latest? [Y/n]: Ok. For creating it, run this command:
+	distrobox create <name-of-container> --image <remote>/<docker>:<tag>

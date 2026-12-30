@@ -1,0 +1,16 @@
+2026/12/30 17:21:41 failed to execute enter command: failed to enter the container: could not start entrypoint.
++ '[' '!' -e /run/.distrobox.rootless ]
++ '[' -f /run/host/etc/locale.conf ]
++ '[' -f /run/host/etc/default/locale ]
++ '[' -z  ]
++ HOST_LOCALE=en_US.UTF-8
++ HOST_LOCALE_ENCODING=UTF-8
++ HOST_LOCALE_LANG=en_US
++ '[' -n 'exit 3' ]
++ printf 'distrobox: Executing pre-init hooks...\n'
+distrobox: Executing pre-init hooks...
++ eval exit 3
++ exit 3
++ '[' 3 -ne 0 ]
++ printf 'Error: An error occurred\n'
+Error: An error occurred
