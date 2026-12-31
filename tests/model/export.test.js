@@ -76,6 +76,14 @@ for (const v of ["1.8.2.6", "2.0.0"]) {
   })
 }
 
+test("export: the rows, and what enter does on them", () => {
+  const list = { name: "t1", apps: [{ file: VIEWER, name: "Viewer" }, { file: "/usr/share/applications/z.desktop", name: "Z" }],
+    exports: [{ kind: "bin", file: BIN + "env", source: "/usr/bin/env" }, { kind: "app", file: APPS + "t1-z.desktop", source: "z.desktop" }, { kind: "app", file: APPS + "t1-old.desktop", source: "old.desktop" }] }
+  eq(Model.exportRows(list).map(r => [r.label, r.file]), [["Viewer", ""], ["Z", APPS + "t1-z.desktop"], ["/usr/bin/env", BIN + "env"], ["old.desktop", APPS + "t1-old.desktop"]])
+  eq(Model.exportRows(null), [])
+  ok(/^enter export/.test(Model.exportHint({ file: "" }, false, false)) && /^enter take/.test(Model.exportHint({ file: "x" }, false, false)))
+})
+
 test("export: a launcher or a wrapper that is not this box's export is left out", () => {
   const file = APPS + "t1-x.desktop"
   for (const text of ["Name=X (on t1)\nExec=x", "Name=X\nExec=distrobox enter -n t1 -- x", "Name=X (on t1)\nExec=distrobox enter -n t2 -- x",
@@ -121,6 +129,11 @@ test("export: an answer that cannot be read changes nothing", () => {
   }
   const gone = [0, "", "Create it now, out of image registry.fedoraproject.org/fedora-toolbox:latest? [Y/n]"]
   eq(play(machine({ fail: { apps: gone } }), "show").error, "t1 no longer exists")
+  // Files, but nothing in them that grep looks for: exit 1 and not a word.
+  eq(play(machine({ apps: "", fail: { host: [1, "", ""] } }), "show").job.exports, [])
+  for (const err of ["Error: no such container", "2026/12/31 10:42:19 failed to enter", "grep: /x: Permission denied"])
+    ok(/could not be read/.test(play(machine({ fail: { apps: [1, "", "Starting container...\n" + err] } }), "show").error), err)
+  ok(/could not be read/.test(play(machine({ fail: { apps: [127, "", ""] } }), "show").error))
   // No folder with apps, and none for exports.
   eq(play(machine({ fail: { apps: [1, "", "find: '/usr/share/applications': No such file or directory"], host: [1, "", "find: '/home/me/.local/bin': No such file or directory"] } }), "show").job.apps, [])
 })

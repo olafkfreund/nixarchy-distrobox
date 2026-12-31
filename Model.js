@@ -43,6 +43,7 @@ var SHORTCUTS = [
   { group: "Box", keys: "y", text: "Copy its name" },
   { group: "Box", keys: "p", text: "Copy a Nix snippet that declares it in nixarchy" },
   { group: "Box", keys: "C", text: "Clone it, when it is stopped: opens the form with it filled in" },
+  { group: "Box", keys: "E", text: "Put its apps and programs on the desktop, or take them back" },
   { group: "Box", keys: "M", text: "Convert a box in the older format to distrobox 2.0" },
 
   { group: "All boxes", keys: "c", text: "Create a new box" },
@@ -2232,6 +2233,24 @@ function endsWith(text, end) {
 function appTarget(hostHome, base) { return hostHome + "/.local/share/applications/" + base }
 function binTarget(hostHome, base) { return hostHome + "/.local/bin/" + base }
 
+// The rows of the export view: the apps, then what else is exported.
+function exportRows(list) {
+  if (!list) return []
+  var left = list.exports.slice()
+  var rows = list.apps.map(function(app) {
+    var done = left.filter(function(e) { return e.kind === "app" && e.source === baseName(app.file) })[0]
+    if (done) left.splice(left.indexOf(done), 1)
+    return { label: app.name, path: app.file, file: done ? done.file : "" }
+  })
+  return rows.concat(left.map(function(e) { return { label: e.source, path: e.source, file: e.file } }))
+}
+
+function exportHint(row, typing, busy) {
+  if (busy) return "K cancel   esc back"
+  if (typing) return "enter export it   esc to the list"
+  return (row ? (row.file ? "enter take it back   " : "enter export it   ") : "") + "/ a program   esc back"
+}
+
 // Where distrobox puts an export of this item.
 function exportTarget(job, item) {
   return item.kind === "app" ? appTarget(job.hostHome, job.name + "-" + baseName(item.path)) : binTarget(job.hostHome, baseName(item.path))
@@ -2269,18 +2288,18 @@ function hostStep(job, step) {
       "-exec", "grep", "-IHE", "^(Exec=|Name=|# distrobox_binary$|# name: |[[:space:]]+exec )", "{}", "+"]) }
 }
 
-// A folder that is not there makes find fail, and is no problem.
+// A folder that is not there makes find exit 1, and so does a grep that finds
+// nothing, without a word. Neither is a problem.
 function findFailed(code, err) {
   if (code === 0) return ""
-  var lines = String(err || "").split("\n").filter(function(l) { return /^(find|bfs|grep): /.test(l) })
-  return lines.length > 0 && lines.every(function(l) { return /No such file or directory/.test(l) }) ? "" : errorText(err) || "exit " + code
+  var said = cleanLines(err).filter(function(l) { return /^(find|bfs|grep): |\bError\b/.test(l) || GO_TIMESTAMP.test(l) })
+  return code === 1 && said.every(function(l) { return /No such file or directory/.test(l) }) ? "" : errorText(said.join("\n")) || "exit " + code
 }
 
 function exportStep(job, code, out, err) {
   function with_(more) { return Object.assign({}, job, more) }
   if (job.step === "apps") {
     if (goneBox(err)) return { error: job.name + " no longer exists" }
-    // grep finds nothing in no files: also exit 1, and nothing said.
     var bad = findFailed(code, err)
     if (bad) return { error: "The apps in " + job.name + " could not be read: " + bad }
     return hostStep(with_({ apps: parseApps(out) }), "host")

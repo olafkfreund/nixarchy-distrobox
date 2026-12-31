@@ -61,7 +61,7 @@ FocusScope {
     for (var i = 0; i < column.children.length; i++) {
       var child = column.children[i]
       if (!child.visible) continue
-      if (child === list || child === createForm || child === logView || child === snippetView) continue
+      if (child === list || child === createForm || child === logView || child === snippetView || child === exportView) continue
       total += child.height + column.spacing
     }
     return total
@@ -90,7 +90,7 @@ FocusScope {
 
   // ------------------------------------------------------------------ state
 
-  // list | form | log | snippet. Everything but the list owns the keyboard
+  // list | form | log | snippet | export. Everything but the list owns the keyboard
   // while open.
   property string mode: "list"
 
@@ -188,6 +188,7 @@ FocusScope {
     if (owner === "confirm") keyRoot.forceActiveFocus()
     else if (owner === "log") logView.forceActiveFocus()
     else if (owner === "snippet") snippetView.forceActiveFocus()
+    else if (owner === "export") exportView.focusRows()
     else if (owner === "form") createForm.focusCurrent()
     else if (owner === "filter") { root.filterHeld = false; filterField.forceActiveFocus() }
     else keyCatcher.forceActiveFocus()
@@ -245,6 +246,11 @@ FocusScope {
   }
 
   // L: what the box itself printed, for one that will not start.
+  function showExports(name) {
+    if (!DistroboxState.showExports(name)) return
+    exportView.start(name)
+    setMode("export")
+  }
   function showLog(box) {
     var ticket = ++root.logTicket
     root.snippetTitle = "log of " + box.name
@@ -428,6 +434,7 @@ FocusScope {
     else if (key === "L") dispatch(cursorBox.name, "log")
     else if (key === "C") cloneAtCursor()
     else if (key === "M") askConvert(cursorBox)
+    else if (key === "E") showExports(cursorBox.name)
     else if (key === "g") upgrade(cursorBox.name)
   }
 
@@ -651,6 +658,25 @@ FocusScope {
           fontFamily: root.fontFamily
           onBackRequested: root.setMode("list")
           onCancelRequested: DistroboxState.cancel()
+        }
+
+        ExportView {
+          id: exportView
+          fontRow: root.fontRow
+          fontLabel: root.fontLabel
+          fontGlyph: root.fontGlyph
+          maxHeight: root.availableContent
+          visible: root.mode === "export"
+          width: parent.width
+          height: visible ? implicitHeight : 0
+          list: DistroboxState.exportList && DistroboxState.exportList.name === boxName ? DistroboxState.exportList : null
+          busy: DistroboxState.mutating
+          foreground: root.foreground
+          fontFamily: root.fontFamily
+          onBackRequested: root.setMode("list")
+          onCancelRequested: DistroboxState.cancel()
+          onExportRequested: function(kind, path) { DistroboxState.addExport(boxName, kind, path) }
+          onTakeBackRequested: function(file) { DistroboxState.dropExport(boxName, file) }
         }
 
         // A second instance, not new bindings on the one above: that one

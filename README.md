@@ -81,6 +81,7 @@ The same list is on the `?` sheet inside the panel (`Model.SHORTCUTS`).
 | `p` | Copy a Nix snippet that declares it in nixarchy |
 | `L` | Show the engine's log of it, for a box that will not start |
 | `C` | Clone it, when it is stopped: opens the form with it filled in |
+| `E` | Put its apps and programs on the desktop, or take them back |
 | `M` | Convert a box in the older format to distrobox 2.0 |
 | `c` | Create a new box |
 | `1` `2` `3` `4` | With no boxes yet: start from that distro |
