@@ -59,7 +59,7 @@ FocusScope {
   property bool attempted: false
   // -1: the image field itself; 0..n: a row of the image list under it.
   property int imageIndex: -1
-  // The same for the "Start from" list, plus what has been typed to filter it
+  // The same for the "Distro" list, plus what has been typed to filter it
   // (that row is not a text field, so its typing is kept here).
   property int templateIndex: -1
   property string templateFilter: ""
@@ -68,7 +68,7 @@ FocusScope {
 
   readonly property var fields: Model.visibleFields(advanced)
   readonly property var current: fieldIndex >= 0 && fieldIndex < fields.length ? fields[fieldIndex] : null
-  readonly property var check: Model.validateForm(form, boxes, version, hostHome)
+  readonly property var check: Model.validateForm(Model.plainForm(form), boxes, version, hostHome)
   readonly property var stoppedNames: Model.stoppedBoxNames(boxes)
   readonly property var imageChoices: Model.imagesMatching(form.image === Model.DEFAULT_IMAGE ? "" : form.image).slice(0, 6)
   readonly property var templateChoices: Model.templateChoices(templateFilter, fileTemplates)
@@ -80,9 +80,10 @@ FocusScope {
 
   implicitHeight: formColumn.implicitHeight
 
-  // Called every time the form opens: a clean form, cursor on the name.
-  function start() {
-    root.form = Model.emptyForm()
+  // Called every time the form opens: a clean form, cursor on the name. With a
+  // template id, its name is suggested and selected, so typing replaces it.
+  function start(id) {
+    root.form = Model.startForm(id, root.boxes)
     root.advanced = false
     root.touched = ({})
     root.attempted = false
@@ -92,12 +93,16 @@ FocusScope {
     root.templateNotice = ""
     root.fieldIndex = 0
     Qt.callLater(root.focusCurrent)
+    if (root.form.name) Qt.callLater(root.selectName)
+  }
+
+  function selectName() {
+    var item = fieldRepeater.itemAt(0)
+    if (item) item.selectText()
   }
 
   function setValue(key, value) {
-    var next = Object.assign({}, root.form)
-    next[key] = value
-    root.form = next
+    root.form = Model.setField(root.form, key, value)
   }
 
   function showError(key) {
@@ -155,16 +160,14 @@ FocusScope {
     root.attempted = true
     if (!root.check.ok) {
       // Errors may sit behind Advanced: open it, then land on the first one.
-      var all = Model.visibleFields(true)
-      var first = Model.firstErrorIndex(all, root.check.errors)
-      if (first !== -1 && all[first].advanced) root.advanced = true
+      if (Model.hiddenError(root.check.errors)) root.advanced = true
       var shown = Model.visibleFields(root.advanced)
       var at = Model.firstErrorIndex(shown, root.check.errors)
       if (at !== -1) root.fieldIndex = at
       Qt.callLater(root.focusCurrent)
       return
     }
-    root.submitted(Object.assign({}, root.form))
+    root.submitted(Model.plainForm(root.form))
   }
 
   // What is wrong with a file template only here and now sits behind Advanced:
@@ -252,7 +255,7 @@ FocusScope {
   // Keys that reach the scope itself: every row that is not a text field.
   Keys.onPressed: function(event) {
     if (root.navKey(event)) { event.accepted = true; return }
-    // On "Start from", typing filters the list (j and k included); the row is
+    // On "Distro", typing filters the list (j and k included); the row is
     // not a text field, so the filter lives in templateFilter.
     if (root.current && root.current.kind === "template") {
       if (event.key === Qt.Key_Backspace) {
@@ -345,6 +348,7 @@ FocusScope {
               : root.templateNotice || (root.fileErrors.length > 0 ? "Your templates file: " + root.fileErrors[0] : "")
 
             function takeFocus() { input.forceActiveFocus() }
+            function selectText() { input.selectAll() }
 
             width: fieldsColumn.width
             implicitHeight: body.implicitHeight + Style.spacing.sm * 2
@@ -403,7 +407,7 @@ FocusScope {
                     var f = fieldItem.modelData
                     if (f.kind === "clone") return f.label + ":  " + (root.form.clone || "none")
                     if (f.kind === "template") return f.label + ":  " + root.templateLabel + (root.templateFilter !== "" ? "      filter: " + root.templateFilter : "")
-                    if (f.kind === "section") return f.label + (root.advanced ? "" : "   hostname, clone, volumes, hooks, unshare…")
+                    if (f.kind === "section") return f.label + (root.advanced ? "" : "   image, home, packages, clone, volumes, hooks…")
                     return f.label
                   }
                   textFormat: Text.PlainText
@@ -451,7 +455,7 @@ FocusScope {
                 }
               }
 
-              // The templates, under "Start from", filtered by what was typed.
+              // The templates, under "Distro", filtered by what was typed.
               Column {
                 visible: fieldItem.modelData.kind === "template" && fieldItem.isCurrent
                 width: parent.width
@@ -509,6 +513,19 @@ FocusScope {
                     }
                   }
                 }
+              }
+
+              // Always there, also next to a complaint about the templates file:
+              // it says whose home the box gets while Home is behind Advanced.
+              Text {
+                visible: text !== ""
+                width: parent.width
+                text: fieldItem.modelData.kind === "template" ? Model.formHint(root.form, root.hostHome) : ""
+                textFormat: Text.PlainText
+                color: root.dim
+                font.family: root.fontFamily
+                font.pixelSize: root.fontRow
+                wrapMode: Text.Wrap
               }
 
               Text {

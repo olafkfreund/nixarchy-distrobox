@@ -43,11 +43,12 @@ var SHORTCUTS = [
   { group: "Box", keys: "p", text: "Copy a Nix snippet that declares it in nixarchy" },
 
   { group: "All boxes", keys: "c", text: "Create a new box" },
+  { group: "All boxes", keys: "1  2  3  4", text: "With no boxes yet: start from that distro" },
   { group: "All boxes", keys: "U", text: "Upgrade every box" },
   { group: "All boxes", keys: "S", text: "Stop every running box" },
 
   { group: "Panel", keys: "K", text: "Cancel the running operation and free the lock" },
-  { group: "Panel", keys: "o", text: "Show the create / upgrade log" },
+  { group: "Panel", keys: "o", text: "Show the progress and log of a create / upgrade" },
   { group: "Panel", keys: "u", text: "Refresh now" },
   { group: "Panel", keys: "?", text: "Show this list" },
 
@@ -56,6 +57,7 @@ var SHORTCUTS = [
   { group: "Create form", keys: "enter", text: "Create the box" },
   { group: "Create form", keys: "esc", text: "Cancel" },
 
+  { group: "Log", keys: "l", text: "Switch between the current step and the full log" },
   { group: "Log", keys: "j  k", text: "Scroll (stops following)" },
   { group: "Log", keys: "G  end", text: "Jump to the end and follow" },
   { group: "Log", keys: "esc", text: "Back to the list; the job keeps running" }
@@ -173,6 +175,45 @@ function goneBox(text) {
 function deleteRefusal(text) {
   var match = firstMatch(text, /^error deleting \S+: .*$/)
   return match ? errorText(/\bError\b/.test(match[0]) ? match[0] : unwrapped(match[0])) : ""
+}
+
+// What a create or upgrade is doing, from one line it printed, or "" for a
+// line that says nothing about it. 1.8 and 2.0 word these the same. distrobox
+// pads its setup lines and ends them with [ OK ]; apt's "Setting up libc6
+// (2.41-1) ..." is not one of them.
+function streamStep(line) {
+  var text = trim(line).replace(/^distrobox: /, "")
+  if (/^Trying to pull /.test(text) || /^\S+: Pulling from /.test(text)) return "Downloading the image"
+  if (/^Creating '.*' using image /.test(text)) return "Creating the box"
+  if (/^Upgrading [A-Za-z0-9_.-]+\.\.\.$/.test(text) || /^Container Setup Complete!$/.test(text)) return "Upgrading packages"
+  var setup = text.match(/^([^().]+)\.\.\.(?:\s*\[ OK \])?$/)
+  if (!setup) return ""
+  if (setup[1] === "Starting container") return "Starting the box"
+  return /^(Installing basic packages$|Setting up |Integrating host's |Ensuring user's access$)/.test(setup[1])
+    ? "Setting up the box" : ""
+}
+
+// The newest line worth showing on its own: not empty, not one of our rulers.
+function lastLine(lines) {
+  for (var i = (lines ? lines.length : 0) - 1; i >= 0; i--) {
+    if (trim(lines[i]) && String(lines[i]).indexOf("──") !== 0) return trim(lines[i])
+  }
+  return ""
+}
+
+function elapsedText(seconds) {
+  var s = Math.max(0, Math.floor(Number(seconds) || 0))
+  var two = function(n) { return (n < 10 ? "0" : "") + n }
+  var h = Math.floor(s / 3600)
+  var m = Math.floor(s / 60) % 60
+  return (h > 0 ? h + ":" + two(m) : m) + ":" + two(s % 60)
+}
+
+// state: {step, done, total, name}; done and total count the boxes of an
+// upgrade-all.
+function progressText(state) {
+  var step = state.step || "Starting…"
+  return state.total > 1 ? join([(state.done + 1) + " of " + state.total, state.name, step]) : step
 }
 
 function capLine(line) {
@@ -544,7 +585,9 @@ function footerKeys(mode, mutating) {
 
 // The log's own key hint. Scrolling and following only mean something when
 // the text is taller than the view.
-function logHint(follow, overflows, running) {
+function logHint(follow, overflows, running, steps, lines) {
+  if (steps) return (lines ? logHint(follow, overflows, running).replace("esc back", "l step   esc back")
+    : "l log   esc back" + (running ? " (keeps running)" : ""))
   var keys = overflows || running ? (follow ? "following   " : "G follow   ") + "j k scroll   esc back" : "esc back"
   return keys + (running ? " (keeps running)" : "")
 }
@@ -561,12 +604,17 @@ function barShown(hideWhenEmpty, total, reachable) {
 }
 
 // The one line shown when there is nothing to list. Says why.
+// No box at all, running or not: the moment to offer the distros. A filter or
+// hidden stopped boxes can empty the list too, and those are not it.
+function offersTemplates(state) {
+  return state.everLoaded === true && state.reachable === true && state.total === 0
+}
+
 function emptyText(state) {
   if (!state.everLoaded) return "Loading…"
   if (!state.reachable) return (state.engine || "podman") + " unreachable"
-  if (state.filtered) return "Nothing matches that filter"
-  if (!state.showStopped) return "No running boxes"
-  return "No boxes yet — press c to create one"
+  if (offersTemplates(state)) return "No boxes yet. Pick a distro, or press c."
+  return state.filtered ? "Nothing matches that filter" : "No running boxes"
 }
 
 var GO_TIMESTAMP = /^\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d /
@@ -1218,14 +1266,14 @@ function formSummary(form) {
 
 var FORM_FIELDS = [
   { key: "name", kind: "text", label: "Name", hint: "Required. Letters, digits, _ . -" },
-  { key: "template", kind: "template", label: "Start from", hint: "↓ picks a distro; fills image, packages and home" },
-  { key: "image", kind: "image", label: "Image", hint: "↓ picks from the list, or type a full reference" },
-  { key: "pull", kind: "bool", label: "Pull the image even if it is already here" },
-  { key: "home", kind: "text", label: "Home directory", hint: "Empty shares your home. e.g. ~/.local/share/distrobox/NAME" },
-  { key: "additionalPackages", kind: "text", label: "Extra packages", hint: "Installed on first start, space-separated" },
-  { key: "init", kind: "bool", label: "Run an init system (systemd) inside", hint: "The image must ship systemd (toolbox images do not): add systemd to Extra packages" },
-  { key: "nvidia", kind: "bool", label: "Share the NVIDIA driver" },
+  { key: "template", kind: "template", label: "Distro", hint: "↓ picks a distro; fills image, packages and home" },
   { key: "advanced", kind: "section", label: "Advanced" },
+  { key: "image", kind: "image", label: "Image", hint: "↓ picks from the list, or type a full reference", advanced: true },
+  { key: "pull", kind: "bool", label: "Pull the image even if it is already here", advanced: true },
+  { key: "home", kind: "text", label: "Home directory", hint: "Empty shares your home. e.g. ~/.local/share/distrobox/NAME", advanced: true },
+  { key: "additionalPackages", kind: "text", label: "Extra packages", hint: "Installed on first start, space-separated", advanced: true },
+  { key: "init", kind: "bool", label: "Run an init system (systemd) inside", hint: "The image must ship systemd (toolbox images do not): add systemd to Extra packages", advanced: true },
+  { key: "nvidia", kind: "bool", label: "Share the NVIDIA driver", advanced: true },
   { key: "hostname", kind: "text", label: "Hostname", advanced: true },
   { key: "clone", kind: "clone", label: "Clone from", hint: "space cycles through stopped boxes", advanced: true },
   { key: "volumes", kind: "text", label: "Volumes", hint: "host:box[:ro] pairs, space-separated", advanced: true },
@@ -1248,6 +1296,11 @@ function visibleFields(advanced) {
     if (!FORM_FIELDS[i].advanced || advanced) out.push(FORM_FIELDS[i])
   }
   return out
+}
+
+// An error in a field that Advanced hides.
+function hiddenError(errors) {
+  return FORM_FIELDS.some(function(f) { return f.advanced === true && !!errors[f.key] })
 }
 
 // Where the cursor lands to show the first error: in field order.
@@ -1333,6 +1386,7 @@ function applyTemplate(form, id) {
   var defaults = emptyForm()
   var t = templateById(id)
   next.clone = ""
+  next.homeAuto = !!t
   if (!t) {
     next.template = ""
     next.image = defaults.image
@@ -1343,8 +1397,57 @@ function applyTemplate(form, id) {
   next.template = t.id
   next.image = t.image
   next.additionalPackages = joinPackages(t.packages, next.init === true ? t.initPackages : "")
-  next.home = isBoxName(trim(next.name)) ? "~/.local/share/distrobox/" + trim(next.name) : ""
+  next.home = ownHome(next.name)
   return next
+}
+
+// The form as it opens: on Fedora, or on the distro picked from an empty list,
+// with that distro's id as the suggested name.
+function startForm(id, boxes) {
+  var form = emptyForm()
+  var picked = templateById(id)
+  if (picked && !boxByName(boxes, picked.id)) form.name = picked.id
+  return applyTemplate(form, picked ? picked.id : "fedora")
+}
+
+function ownHome(name) {
+  return isBoxName(trim(name)) ? "~/.local/share/distrobox/" + trim(name) : ""
+}
+
+// One edit by the user. While `homeAuto` is set (a built-in template was
+// picked and Home not touched since), the home follows the name.
+function setField(form, key, value) {
+  var next = Object.assign({}, form)
+  next[key] = value
+  if (key === "home") next.homeAuto = false
+  if (key === "name" && next.homeAuto) next.home = ownHome(value)
+  return next
+}
+
+// The form as validateForm and create take it: `homeAuto` is the form view's own.
+function plainForm(form) {
+  var next = Object.assign({}, form)
+  delete next.homeAuto
+  return next
+}
+
+// The directory a path names: "." and ".." resolved, no double or last slash.
+function plainPath(path) {
+  var out = []
+  String(path).split("/").forEach(function(part) {
+    if (part === "..") out.pop()
+    else if (part && part !== ".") out.push(part)
+  })
+  return "/" + out.join("/")
+}
+
+// The line under Distro: what the box is made from, and whose home it gets.
+function formHint(form, hostHome) {
+  var from = trim(form.clone) ? "a copy of " + trim(form.clone) : trim(form.image) || "no image"
+  var typed = expandHome(trim(form.home), hostHome)
+  var home = homeLabel(typed.charAt(0) === "/" ? plainPath(typed) : typed, hostHome)
+  if (home && home !== "~") return join([from, "its own home in " + home])
+  return join([from, form.homeAuto ? "its own home" : "shares your home"])
 }
 
 // Init on adds the current template's init packages; Init off removes exactly

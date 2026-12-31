@@ -192,12 +192,13 @@ FocusScope {
   }
 
   // c, IPC create, or the menu's {"create":true}.
-  function openForm() {
+  // With a template id: that distro, picked from the empty list.
+  function openForm(id) {
     root.mode = "form"
     root.helpOpen = false
     root.filterHeld = false
     root.closeConfirm()
-    createForm.start()
+    createForm.start(id)
   }
 
   function submitForm(form) {
@@ -347,6 +348,16 @@ FocusScope {
     rememberCursor(index)
   }
 
+  readonly property var listState: ({
+    everLoaded: DistroboxState.everLoaded,
+    reachable: DistroboxState.reachable,
+    engine: DistroboxState.engine,
+    filtered: root.filterText.trim() !== "",
+    showStopped: DistroboxState.showStopped,
+    total: DistroboxState.boxes.length
+  })
+  readonly property bool offersTemplates: Model.offersTemplates(root.listState)
+
   function handleTextKey(key) {
     if (key === "?") { root.helpOpen = !root.helpOpen; return }
     if (root.helpOpen) { root.helpOpen = false; return }
@@ -364,6 +375,7 @@ FocusScope {
     if (key === "U") { upgrade(null); return }
     if (key === "o") { openLog(); return }
     if (key === "c") { openForm(); return }
+    if (root.offersTemplates && /^[1-9]$/.test(key) && Model.TEMPLATES[key - 1]) { openForm(Model.TEMPLATES[key - 1].id); return }
 
     if (!cursorActive || !cursorBox) return
     if (key === "e") dispatch(cursorBox.name, "enter")
@@ -580,6 +592,11 @@ FocusScope {
           title: DistroboxState.streamTitle
           running: DistroboxState.streaming
           exitCode: DistroboxState.streamExit
+          steps: true
+          progress: DistroboxState.streamProgress
+          seconds: DistroboxState.streamSeconds
+          cancelled: DistroboxState.streamCancelled
+          started: DistroboxState.streamStarted
           foreground: root.foreground
           fontFamily: root.fontFamily
           onBackRequested: root.setMode("list")
@@ -670,18 +687,38 @@ FocusScope {
           Text {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
-            text: Model.emptyText({
-              everLoaded: DistroboxState.everLoaded,
-              reachable: DistroboxState.reachable,
-              engine: DistroboxState.engine,
-              filtered: root.filterText.trim() !== "",
-              showStopped: DistroboxState.showStopped
-            })
+            text: Model.emptyText(root.listState)
             textFormat: Text.PlainText
             color: root.dim
             font.family: root.fontFamily
             font.pixelSize: root.fontLabel
             wrapMode: Text.WordWrap
+          }
+
+          Grid {
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: root.offersTemplates
+            columns: 2
+            spacing: Style.spacing.sm
+
+            Repeater {
+              model: Model.TEMPLATES
+
+              delegate: Button {
+                required property var modelData
+                required property int index
+                width: Style.space(170)
+                iconText: Model.distroOf(modelData.image).glyph
+                text: (index + 1) + "  " + modelData.label
+                tooltipText: "New " + modelData.label + " box  (" + (index + 1) + ")"
+                bordered: true
+                foreground: root.foreground
+                fontFamily: root.fontFamily
+                fontSize: root.fontRow
+                iconSize: root.fontIcon
+                onClicked: root.openForm(modelData.id)
+              }
+            }
           }
 
           Text {
@@ -763,7 +800,7 @@ FocusScope {
           width: parent.width
           visible: text !== "" && DistroboxState.lastError === "" && root.mode === "list"
           text: {
-            if (DistroboxState.streaming) return DistroboxState.streamTitle + " …   o to watch"
+            if (DistroboxState.streaming) return DistroboxState.streamProgress + " · " + Model.elapsedText(DistroboxState.streamSeconds) + "   o to watch"
             if (DistroboxState.streamExit >= 0) {
               return DistroboxState.streamTitle + (DistroboxState.streamExit === 0 ? " finished" : " failed") +
                 "   o shows the log"

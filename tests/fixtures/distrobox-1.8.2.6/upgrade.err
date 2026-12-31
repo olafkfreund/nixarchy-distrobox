@@ -1,0 +1,18 @@
+[1;31m Upgrading t1...
+[0mStarting container...                   	[32m [ OK ]
+[0mInstalling basic packages...            	[32m [ OK ]
+[0mSetting up devpts mounts...             	[32m [ OK ]
+[0mSetting up read-only mounts...          	[32m [ OK ]
+[0mSetting up read-write mounts...         	[32m [ OK ]
+[0mSetting up host's sockets integration...	[32m [ OK ]
+[0mIntegrating host's themes, icons, fonts...	[32m [ OK ]
+[0mSetting up distrobox profile...         	[32m [ OK ]
+[0mSetting up sudo...                      	[32m [ OK ]
+[0mSetting up user groups...               	[32m [ OK ]
+[0mSetting up user's group list...         	[32m [ OK ]
+[0mSetting up existing user - shell...     	[32m [ OK ]
+[0mSetting up existing user - groups...    	[32m [ OK ]
+[0mSetting up user home...                 	[32m [ OK ]
+[0mEnsuring user's access...               	[32m [ OK ]
+[0m
+Container Setup Complete!

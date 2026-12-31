@@ -74,6 +74,33 @@ ShellRoot {
 
   Component { id: timerFactory; Timer {} }
 
+  // Every progress text shown, in order.
+  property var seen: []
+  function look() {
+    if (t.seen[t.seen.length - 1] !== DistroboxState.streamProgress) t.seen = t.seen.concat([DistroboxState.streamProgress])
+  }
+  Connections {
+    target: DistroboxState
+    ignoreUnknownSignals: true
+    function onStreamProgressChanged() { Qt.callLater(t.look) }
+  }
+  function ended(exit, cancelled, seconds) {
+    var s = DistroboxState
+    if (s.streamExit !== exit) return "exit " + s.streamExit
+    if (s.streamCancelled !== cancelled) return "cancelled " + s.streamCancelled
+    if (!(s.streamEnded >= s.streamStarted && s.streamStarted > 0)) return "times " + s.streamStarted + " " + s.streamEnded
+    // At least: a loaded machine may take longer than the fake's sleeps.
+    if (s.streamSeconds < seconds || s.streamSeconds !== Math.floor((s.streamEnded - s.streamStarted) / 1000)) return "seconds " + s.streamSeconds
+    return ""
+  }
+  // A create waits for the version; ask until it is taken.
+  function created(name, next) {
+    until("the create", 3000, function() { return DistroboxState.create(Object.assign(form(""), { name: name })) }, next)
+  }
+  function sawSteps(want) {
+    return JSON.stringify(t.seen) === JSON.stringify(want) ? "" : "steps: " + JSON.stringify(t.seen)
+  }
+
   Connections {
     target: DistroboxState
     ignoreUnknownSignals: true
@@ -158,6 +185,76 @@ ShellRoot {
       })
     },
 
+    "steps-create": function() {
+      listed(function() {
+        DistroboxState.acquire("test")
+        created("t1", function() {
+          until("the end", 5000, function() { return idle() && DistroboxState.streamExit !== -1 }, function() {
+            finish(ended(0, false, 1) || sawSteps(["Downloading the image", "Creating the box"]))
+          })
+        })
+      })
+    },
+    // Exit code 0, but the box was not made.
+    "steps-refused": function() {
+      listed(function() {
+        created("t1", function() {
+          until("the end", 3000, function() { return idle() && DistroboxState.streamExit !== -1 }, function() { finish(ended(1, false, 0)) })
+        })
+      })
+    },
+    // The first box fails, the last one does not: the whole job failed.
+    "steps-all": function() {
+      listed(function() {
+        DistroboxState.acquire("test")
+        DistroboxState.upgrade(null)
+        until("the end", 5000, function() { return idle() && DistroboxState.streamExit !== -1 }, function() {
+          finish(ended(1, false, 1) || sawSteps(["1 of 2 · bad-a · Starting…", "1 of 2 · bad-a · Upgrading packages",
+            "2 of 2 · z · Starting…", "2 of 2 · z · Starting the box"]))
+        })
+      })
+    },
+    "steps-cancel": function() {
+      listed(function() {
+        created("slow", function() {
+          after(1200, function() {
+            DistroboxState.cancel()
+            until("the cancel", 2000, idle, function() { finish(ended(-1, true, 1)) })
+          })
+        })
+      })
+    },
+    // The first of three, cancelled: it stays the first while it is stopping.
+    "steps-cancel-all": function() {
+      listed(function() {
+        DistroboxState.acquire("test")
+        DistroboxState.upgrade(null)
+        after(500, function() {
+          DistroboxState.cancel()
+          until("the cancel", 2000, idle, function() { finish(ended(-1, true, 0) || sawSteps(["1 of 3 · slow · Starting…"])) })
+        })
+      })
+    },
+    "steps-gap": function() {
+      listed(function() {
+        t.gapArmed = true
+        DistroboxState.upgrade(null)
+        gapReached(function() { finish(ended(-1, true, 0)) })
+      })
+    },
+    // Nobody looks: no clock ticks, and the time is still right at the end.
+    "steps-closed": function() {
+      listed(function() {
+        created("t1", function() {
+          var start = DistroboxState.streamNow
+          after(1100, function() {
+            if (!DistroboxState.streaming) { finish("ended too early to tell"); return }
+            if (DistroboxState.streamNow !== start) { finish("the clock ran with every surface closed"); return }
+            until("the end", 3000, function() { return idle() && DistroboxState.streamExit !== -1 }, function() { finish(ended(0, false, 1)) })
+          })
+        })
+      })
+    },
     "gap-upgrade": function() {
       listed(function() {
         t.gapArmed = true

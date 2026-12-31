@@ -65,9 +65,10 @@ accent colour when something does, and red when a box has failed.
 </figure>
 
 **A form knows every `distrobox create` flag.**
-- The common fields come first: name, image, pull, home, extra packages, init and
-  NVIDIA.
-- The rest sit behind **Advanced**: hostname, clone, volumes, engine flags, init and
+- It asks for a name and a distro, and says which image the box is made from and
+  whose home directory it gets. With no boxes yet, the list offers Fedora, Ubuntu,
+  Debian and Arch as buttons.
+- The rest sit behind **Advanced**: image, pull, home, extra packages, init, NVIDIA, hostname, clone, volumes, engine flags, init and
   pre-init hooks, platform, the six `--unshare-*` switches, and `--no-entry`.
 - The image field has a list of toolbox images that resolve on nixarchy.
 - A mistake is flagged under the field before anything runs.
@@ -94,18 +95,18 @@ accent colour when something does, and red when a box has failed.
 </div>
 
 **Your own templates** come from a `distrobox assemble` file,
-`~/.config/distrobox/boxes.ini`. Each section appears under **Start from**, marked
+`~/.config/distrobox/boxes.ini`. Each section appears under **Distro**, marked
 *yours*. One the plugin will not run (here `root=true`) is greyed out, and picking
 it says why. The plugin reads the file itself and never runs assemble.
 
 <figure class="shot">
-  <img src="img/templates.png" alt="The Start from list with built-in and your own templates" loading="lazy">
-  <figcaption><kbd>↓</kbd> on <strong>Start from</strong>: the tested built-in templates, then yours. <code>dev-ubuntu-rust</code> includes <code>dev-ubuntu</code>; <code>dev-root</code> is refused.</figcaption>
+  <img src="img/templates.png" alt="The Distro list with built-in and your own templates" loading="lazy">
+  <figcaption><kbd>↓</kbd> on <strong>Distro</strong>: the tested built-in templates, then yours. <code>dev-ubuntu-rust</code> includes <code>dev-ubuntu</code>; <code>dev-root</code> is refused.</figcaption>
 </figure>
 
-**Long jobs stream into the panel.** Create and upgrade show their output as it
-arrives. <kbd>esc</kbd> goes back to the list while the job keeps running, and
-<kbd>o</kbd> brings the log back. <kbd>U</kbd> upgrades every box, one at a time,
+**Long jobs show what they are doing.** Create and upgrade show the current step
+and the elapsed time, and <kbd>l</kbd> shows the full log. <kbd>esc</kbd> goes back to the list while the job keeps running, and
+<kbd>o</kbd> brings it back. <kbd>U</kbd> upgrades every box, one at a time,
 and a box that fails does not stop the rest.
 
 <figure class="shot">
