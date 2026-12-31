@@ -198,12 +198,12 @@ FocusScope {
 
   // c, IPC create, or the menu's {"create":true}.
   // With a template id: that distro, picked from the empty list.
-  function openForm(id) {
+  function openForm(id, clone) {
     root.mode = "form"
     root.helpOpen = false
     root.filterHeld = false
     root.closeConfirm()
-    createForm.start(id)
+    createForm.start(id, clone)
   }
 
   function submitForm(form) {
@@ -400,7 +400,13 @@ FocusScope {
     else if (key === "p") dispatch(cursorBox.name, "promote")
     // Not l: the shell takes it as "move right".
     else if (key === "L") dispatch(cursorBox.name, "log")
+    else if (key === "C") cloneAtCursor()
     else if (key === "g") upgrade(cursorBox.name)
+  }
+
+  function cloneAtCursor() {
+    if (cursorBox.up) DistroboxState.lastError = Model.cloneRunning(cursorBox.name)
+    else openForm("", cursorBox.name)
   }
 
   // ----------------------------------------------------------------- view

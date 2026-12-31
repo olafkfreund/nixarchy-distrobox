@@ -169,6 +169,22 @@ test("clone cycles through stopped boxes and back to none", () => {
   eq(Model.nextClone("", []), "")
 })
 
+test("cloning a box from the list, by name and ID", () => {
+  const from = [{ name: "a", fullId: "1", up: false }, { name: "b", fullId: "2", up: false }]
+  const f = Model.setField(Model.cloneForm("a", from), "name", "copy")
+  eq([f.clone, f.cloneId, f.template, f.home], ["a", "1", "", "~/.local/share/distrobox/copy"])
+  ok(Model.validateForm(f, from).ok)
+  const argv = Model.createArgv(Model.plainForm(f), "podman", from, "/home/me", "2.0.0")
+  eq(argv[argv.indexOf("--clone") + 1], "a")
+  ok(argv.indexOf("--image") === -1)
+  const replaced = [{ name: "a", fullId: "9", up: false }]
+  eq(Model.validateForm(f, replaced).errors.clone, "a was replaced since you chose it")
+  eq(Model.createArgv(Model.plainForm(f), "podman", replaced, "/home/me", "2.0.0"), null)
+  eq(Model.setClone(f, "b", from).cloneId, "2")
+  eq("cloneId" in Model.setClone(f, "", from), false)
+  eq("cloneId" in Model.applyTemplate(f, "arch"), false)
+})
+
 test("emptyForm returns a fresh object each time (reopening starts from defaults)", () => {
   const first = Model.emptyForm()
   first.name = "typed"

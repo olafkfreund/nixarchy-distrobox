@@ -105,6 +105,8 @@ Revert the merge. Nothing is stored.
 - 2: `tests/state/run.sh logs-lines logs-empty logs-fail logs-second logs-engine logs-stream` → 6 pass
 - 2: `node tests/run.js` → 142 passed, 0 failed
 - O2: `the offscreen view, driven by keys` → `L` on a healthy row and the button on a failed row during a job both show the log; a late answer after leaving, and after a snippet, is dropped
+- 3: `node tests/run.js` → 143 passed, 0 failed
+- O3: `the offscreen view, driven by keys` → `C`, a name and Enter ran `distrobox create --yes --name copy2 --clone arch --home …`; a source replaced meanwhile ran nothing and named the reason; a running box says to stop it first
 
 ## Review triage
 

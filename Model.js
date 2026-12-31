@@ -42,6 +42,7 @@ var SHORTCUTS = [
   { group: "Box", keys: "x", text: "Delete it (its home directory is kept)" },
   { group: "Box", keys: "y", text: "Copy its name" },
   { group: "Box", keys: "p", text: "Copy a Nix snippet that declares it in nixarchy" },
+  { group: "Box", keys: "C", text: "Clone it, when it is stopped: opens the form with it filled in" },
 
   { group: "All boxes", keys: "c", text: "Create a new box" },
   { group: "All boxes", keys: "1  2  3  4", text: "With no boxes yet: start from that distro" },
@@ -1179,6 +1180,10 @@ function inertField(field, form) {
 
 var PATH_CHARS = "letters, digits and _ . / + -"
 
+function cloneRunning(name) {
+  return name + " is running; stop it first (s) to clone it"
+}
+
 // {ok, errors: {field: text}, warnings: {field: text}}. An error blocks the
 // create; a warning is shown and allowed.
 //
@@ -1201,7 +1206,8 @@ function validateForm(form, boxes, version, hostHome) {
   if (clone) {
     var source = boxByName(boxes, clone)
     if (!source) errors.clone = "No box called " + clone
-    else if (source.up) errors.clone = clone + " is running; stop it first (s) to clone it"
+    else if (f.cloneId && source.fullId !== f.cloneId) errors.clone = clone + " was replaced since you chose it"
+    else if (source.up) errors.clone = cloneRunning(clone)
   } else {
     var image = trim(f.image)
     if (!image) errors.image = "An image is required"
@@ -1327,6 +1333,21 @@ function firstErrorIndex(fields, errors) {
   return -1
 }
 
+// With the ID of the box it was chosen from: by the time of the create, the
+// name can mean another box, or one of the other engine.
+function setClone(form, name, boxes) {
+  var next = Object.assign({}, form, { clone: name })
+  var source = boxByName(boxes, name)
+  if (source) next.cloneId = source.fullId
+  else delete next.cloneId
+  return next
+}
+
+// C on a box: no distro, since the box is one, but still a home of its own.
+function cloneForm(name, boxes) {
+  return setClone(Object.assign(applyTemplate(emptyForm(), ""), { homeAuto: true }), name, boxes)
+}
+
 function stoppedBoxNames(boxes) {
   var out = []
   for (var i = 0; i < (boxes || []).length; i++) {
@@ -1402,6 +1423,7 @@ function applyTemplate(form, id) {
   var defaults = emptyForm()
   var t = templateById(id)
   next.clone = ""
+  delete next.cloneId
   next.homeAuto = !!t
   if (!t) {
     next.template = ""
