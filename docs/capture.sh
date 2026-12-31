@@ -101,6 +101,13 @@ setup() {
     fi
     i=$((i + 1))
   done
+  if [ "$1" = showcase ]; then
+    # A box with a desktop app in it, set up and ready, and one never started.
+    create demo-app "$fedora" --additional-packages gnome-calculator
+    dbx enter --name demo-app -T -- true </dev/null >/dev/null 2>&1
+    create demo-ubuntu "$ubuntu"
+    return
+  fi
   if [ ! -d "$tpl_dir" ]; then mkdir -p "$tpl_dir"; made dir "$tpl_dir"; fi
   cat >"$tpl" <<'INI'
 [dev-ubuntu]
@@ -119,13 +126,6 @@ root=true
 INI
   made file "$tpl"
 
-  if [ "$1" = showcase ]; then
-    # A box with a desktop app in it, set up and ready, and one never started.
-    create demo-app "$fedora" --additional-packages gnome-calculator
-    dbx enter --name demo-app -T -- true </dev/null >/dev/null 2>&1
-    create demo-ubuntu "$ubuntu"
-    return
-  fi
   # A running box: its first start runs distrobox's own setup.
   create demo-fedora "$fedora"
   dbx enter --name demo-fedora -T -- true </dev/null >/dev/null 2>&1

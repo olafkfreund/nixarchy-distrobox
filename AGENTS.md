@@ -179,13 +179,13 @@ Then, there or on a real desktop:
    every still, and at a frame sheet of every video
    (`ffmpeg -vf fps=1,scale=…,tile=…`), before committing.
    - **The showcase video** (`docs/img/showcase.*`): `docs/capture.sh --setup
-     showcase`, move `~/.config/distrobox/boxes.ini` away (the form lists it),
+     showcase`,
      set the monitor to 1920x1080 at scale 1.6, restart the shell, then
      `docs/showcase.sh take DIR` with `SHOWCASE_LAUNCHER='omarchy-shell
      omarchy.dock apps'` and `SHOWCASE_LAUNCHER_LAYER=omarchy-dock-apps`. The app
      grid belongs to the dock, so leave that on. On the host:
-     `docs/showcase.sh edit DIR`, then an animated WebP for the README (1100 wide,
-     8 fps, quality 55), because GitHub does not play a video from the repository.
+     `docs/showcase.sh edit DIR`, then copy its `small.webp` (GitHub does not play
+     a video from the repository) and `small.mp4` (the site) to `docs/img/showcase.*`.
 5. **Tear down.** Run `docs/capture.sh --teardown`, restore do-not-disturb and
    the workspaces, and diff the box list and both config files against a
    snapshot taken before step 1. `docs/img/` must stay under 8 MB, and CI
