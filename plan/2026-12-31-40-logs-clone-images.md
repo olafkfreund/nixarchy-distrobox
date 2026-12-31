@@ -42,7 +42,7 @@ dependencies: []
 
 ## Design
 
-1. **Step.** `Model.nextStep(previous, line)` replaces the direct call of `streamStep` in State. Once "Upgrading packages" is reached, a setup line does not move it back; "Starting the box" does, because in upgrade-all and on a stopped box a real setup follows it. Create never reaches "Upgrading packages".
+1. **Step.** The upgrade's own first line is `distrobox: Installing basic packages...`. The setup of a box prints the same words without `distrobox: `, because `distrobox enter` rewrites them. `streamStep` removes that prefix before it looks; it now reads the prefixed line as "Upgrading packages". Both versions print it so (`tests/fixtures/*/upgrade.out`).
 2. **Log.** `Model.logsArgv(engine, fullId)` is `[engine, "logs", "--tail", "400", id]`, null unless `isContainerId`. By ID, so a box made again under the same name cannot be mixed up. A `logsProcess` of its own in State, with the engine it was started for: like listing, it never takes the lock. It has no `dbx()` prefix because it runs the engine, not distrobox, and starts nothing. Both streams go line by line through `stripAnsi` and `capLine` into `boxLog`; at most 400 lines are kept. When it ends: no lines gives "This box has not logged anything", a failure gives the engine's reason. Pressing `l` for another box while one is still being read stops the first; a late line from the old one is dropped.
    The view reuses the `snippet` mode and its LogView, with the title "log of NAME". It never uses the stream's log.
    A row that failed also gets a log button, before Delete's gap.
@@ -57,14 +57,14 @@ dependencies: []
 
 | Outcome | Proven by | When |
 |---|---|---|
-| O1 the right step | Node test on the real 1.8.2.6 and 2.0.0 upgrade output, and on an upgrade of a running box | pre-merge |
+| O1 the right step | Node test on the real 1.8.2.6 and 2.0.0 upgrade output (the output of a running box is the same without the setup lines) | pre-merge |
 | O2 the log | headless tests: lines shown, empty, failure, engine switched, second box pressed, a stream running | pre-merge |
 | O3 clone | Node test of the form, and of the running box's message | pre-merge |
 | O4 images | each entry's manifest answers 200 and a made-up tag 404 | pre-merge |
 
 ## Steps
 
-1. `Model.js` (`streamStep`), `DistroboxState.qml` (`streamLine`): `nextStep` → verify by `node tests/run.js`, with a test that fails first
+1. `Model.js` (`streamStep`): the prefixed line → verify by `node tests/run.js`, with a test that fails first
    Deps: none
    Traps: match what distrobox prints, not the version
    Skills: none
