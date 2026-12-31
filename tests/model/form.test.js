@@ -135,6 +135,10 @@ test("imagesMatching filters the curated list", () => {
   eq(Model.imagesMatching("").length, Model.IMAGES.length)
   ok(Model.imagesMatching("ubuntu").every(i => /ubuntu/i.test(i.value + i.label)))
   eq(Model.imagesMatching("zzz"), [])
+  for (const [value, label] of [["ubuntu-toolbox:26.04", "Ubuntu 26.04 toolbox"], ["debian-toolbox:13", "Debian 13 toolbox"],
+    ["rockylinux-toolbox:10", "Rocky Linux 10 toolbox"], ["almalinux-toolbox:10", "AlmaLinux 10 toolbox"], ["centos-toolbox:stream10", "CentOS Stream 10 toolbox"]]) {
+    ok(Model.IMAGES.some(i => i.value.endsWith("/" + value) && i.label === label), label)
+  }
 })
 
 test("formSummary names the source", () => {

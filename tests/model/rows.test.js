@@ -42,8 +42,9 @@ test("rowsFor builds keyed rows with subtitle and status", () => {
 
 test("distroOf names the distro from the image alone", () => {
   const label = (image) => Model.distroOf(image).label
-  const want = ["Fedora", "Fedora", "Ubuntu 24.04", "Ubuntu 22.04", "Ubuntu 24.04", "Debian 12", "Debian 12", "Arch",
-    "Alpine", "openSUSE Tumbleweed", "Rocky Linux 9", "AlmaLinux 9", "CentOS Stream 9"]
+  const want = ["Fedora", "Fedora", "Ubuntu 26.04", "Ubuntu 24.04", "Ubuntu 26.04", "Ubuntu 24.04", "Debian 13", "Debian 13",
+    "Debian 12", "Debian 12", "Arch", "Alpine", "openSUSE Tumbleweed", "Rocky Linux 10",
+    "Rocky Linux 9", "AlmaLinux 10", "AlmaLinux 9", "CentOS Stream 10", "CentOS Stream 9"]
   eq(Model.IMAGES.map(i => label(i.value)), want)
   ok(Model.IMAGES.every(i => Model.distroOf(i.value).glyph !== Model.Glyph.box))
   eq(label("docker.io/library/debian:trixie-slim"), "Debian trixie-slim")

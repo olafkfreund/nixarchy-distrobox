@@ -153,7 +153,8 @@ editable:
   packages systemd needs there;
 - **NVIDIA**: shares your driver;
 - hostname;
-- clone (Space cycles through your stopped boxes);
+- clone (Space cycles through your stopped boxes, and `C` on a box in the list
+  fills it in);
 - volumes (`host:box[:ro]`, space-separated);
 - engine flags (`--flag` or `--flag=value`);
 - init and pre-init hooks;
@@ -212,6 +213,21 @@ additional_packages="rustup"
   "starting…"), or stops a running one.
 - **`r`** restarts a running box.
 - **`S`** stops every running box, after asking.
+
+### See why a box failed
+
+`L` shows the last 400 lines of the engine's log of the selected box, which is what
+the box itself printed. A box that stopped with an error also has a button for it.
+Esc goes back, and `L` again reads it afresh. It works while something else is
+running, and leaves that job's own log (`o`) alone. The log can hold anything a
+program in the box printed, so look at it before you share it.
+
+### Clone
+
+`C` on a stopped box opens the create form with it as the source. Type a name and
+press Enter. The copy gets its own home directory unless you change that under
+Advanced; the files in the first box's home are not copied. A running box must be
+stopped first (`s`).
 
 ### Upgrade
 

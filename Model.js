@@ -992,16 +992,22 @@ var DEFAULT_IMAGE = "registry.fedoraproject.org/fedora-toolbox:latest"
 var IMAGES = [
   { value: "registry.fedoraproject.org/fedora-toolbox:latest", label: "Fedora toolbox" },
   { value: "quay.io/fedora/fedora:latest", label: "Fedora" },
+  { value: "quay.io/toolbx/ubuntu-toolbox:26.04", label: "Ubuntu 26.04 toolbox" },
   { value: "quay.io/toolbx/ubuntu-toolbox:24.04", label: "Ubuntu 24.04 toolbox" },
-  { value: "quay.io/toolbx/ubuntu-toolbox:22.04", label: "Ubuntu 22.04 toolbox" },
+  { value: "docker.io/library/ubuntu:26.04", label: "Ubuntu 26.04" },
   { value: "docker.io/library/ubuntu:24.04", label: "Ubuntu 24.04" },
+  { value: "quay.io/toolbx-images/debian-toolbox:13", label: "Debian 13 toolbox" },
+  { value: "docker.io/library/debian:13", label: "Debian 13" },
   { value: "quay.io/toolbx-images/debian-toolbox:12", label: "Debian 12 toolbox" },
   { value: "docker.io/library/debian:12", label: "Debian 12" },
   { value: "quay.io/toolbx/arch-toolbox:latest", label: "Arch toolbox" },
   { value: "quay.io/toolbx-images/alpine-toolbox:latest", label: "Alpine toolbox" },
   { value: "registry.opensuse.org/opensuse/distrobox:latest", label: "openSUSE Tumbleweed" },
+  { value: "quay.io/toolbx-images/rockylinux-toolbox:10", label: "Rocky Linux 10 toolbox" },
   { value: "quay.io/toolbx-images/rockylinux-toolbox:9", label: "Rocky Linux 9 toolbox" },
+  { value: "quay.io/toolbx-images/almalinux-toolbox:10", label: "AlmaLinux 10 toolbox" },
   { value: "quay.io/toolbx-images/almalinux-toolbox:9", label: "AlmaLinux 9 toolbox" },
+  { value: "quay.io/toolbx-images/centos-toolbox:stream10", label: "CentOS Stream 10 toolbox" },
   { value: "quay.io/toolbx-images/centos-toolbox:stream9", label: "CentOS Stream 9 toolbox" }
 ]
 
