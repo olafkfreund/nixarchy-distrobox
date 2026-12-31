@@ -26,6 +26,23 @@ gone-*" upgrade gone")
   ;;
 esac
 
+# export-*: the box t1 has the app and the programs of the fixtures. The real
+# find runs; its paths are moved into $BOX_ROOT.
+if [[ $SCENARIO == export-* && "$*" == "enter --name t1 -T -- env LC_ALL=C.UTF-8 DISTROBOX_HOST_HOME=$HOME find "* ]]; then
+  shift 8
+  case "$*" in
+  *" -exec grep "*)
+    echo "Starting container..." >&2
+    cat "$FIXTURES/apps.txt"
+    echo "find: '/usr/local/share/applications': No such file or directory" >&2
+    exit 1 ;;
+  esac
+  [ "$SCENARIO" = export-cancel ] && sleep 5
+  src=$3
+  shift 3
+  exec find -L "$BOX_ROOT$src" "$@"
+fi
+
 # What 2.0.0 printed when it converted a real box, up to the line given.
 migrated() { sed "s/t[12]\([':]\)/dev\1/g;/$2/q" "$FIXTURES/distrobox-2.0.0/$1.err" >&2; }
 case "$SCENARIO $*" in

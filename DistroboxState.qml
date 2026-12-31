@@ -437,6 +437,29 @@ Singleton {
     })
   }
 
+  // What `E` shows: {name, engine, apps, exports}, or null before the first look.
+  property var exportList: null
+
+  function showExports(name) {
+    root.exportList = null
+    return runExport(name, "show", "looking in", {})
+  }
+  function addExport(name, kind, path) {
+    if (runExport(name, "add", "exporting from", { items: [{ kind: kind, path: path }] })) return true
+    if (!root.mutating) root.lastError = "Not a path that can be exported: " + path
+    return false
+  }
+  function dropExport(name, file) { return runExport(name, "drop", "taking back an export of", { file: file }) }
+  function runExport(name, phase, verb, more) {
+    var job = Object.assign({ name: name, engine: root.engine, hostHome: root.hostHome }, more)
+    return runSteps(Model.exportStart(job, phase), verb, name, function(end) { root.exportsRead(end) })
+  }
+  function exportsRead(job) {
+    if (job.engine !== root.engine) return
+    var apps = job.apps || (root.exportList && root.exportList.name === job.name ? root.exportList.apps : [])
+    root.exportList = { name: job.name, engine: job.engine, apps: apps, exports: job.exports }
+  }
+
   function runHome(job, phase, verb, done) {
     var first = Model.homeStart(job, phase)
     if (!first) {
@@ -729,7 +752,8 @@ Singleton {
         else root.stepDone = null
         if (step.error) root.lastError = step.error
         else if (step.stream) convertNow = step
-        else if (step.job && !step.argv && done) Qt.callLater(function() { done(step.job) })
+        // An export can end with a reason and with a new list.
+        if (step.job && !step.argv && !step.stream && done) Qt.callLater(function() { done(step.job) })
       } else if ((code !== 0 || refused) && !cancelled) {
         root.lastError = refused || Model.errorText(actionErr.text) || (root.pendingVerb + " failed (exit " + code + ")")
         root.queue = []

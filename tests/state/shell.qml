@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import "."
 import "Model.js" as Model
 
@@ -67,6 +68,34 @@ ShellRoot {
         else if (!DistroboxState.deleteWithHome(job)) finish("refused: " + DistroboxState.lastError)
         else next()
       })
+    })
+  }
+  readonly property string home: Quickshell.env("HOME")
+  readonly property string viewer: "/usr/share/applications/org.demo.Viewer.desktop"
+  Process { id: swap; command: ["bash", "-c", "echo mine now > " + t.home + "/.local/bin/env"] }
+  function exportsShown(next) {
+    listed(function() {
+      DistroboxState.showExports("t1")
+      until("the exports", 3000, function() { return idle() && DistroboxState.exportList }, function() {
+        if (DistroboxState.lastError) finish(DistroboxState.lastError)
+        else next(DistroboxState.exportList)
+      })
+    })
+  }
+  function outAndBack(kind, path) {
+    exportsShown(function() {
+      DistroboxState.addExport("t1", kind, path)
+      until("the export", 3000, function() { return idle() && DistroboxState.exportList.exports.length === 1 }, function() {
+        if (DistroboxState.exportList.apps.length !== 1) { finish("the apps are gone"); return }
+        DistroboxState.dropExport("t1", DistroboxState.exportList.exports[0].file)
+        until("the way back", 3000, function() { return idle() && DistroboxState.exportList.exports.length === 0 }, function() { finish(DistroboxState.lastError) })
+      })
+    })
+  }
+  function exportRefused(path, want) {
+    exportsShown(function() {
+      DistroboxState.addExport("t1", "bin", path)
+      noticed(want)
     })
   }
   function converted(next) {
@@ -429,6 +458,39 @@ ShellRoot {
         DistroboxState.checkHome(Model.boxByName(DistroboxState.boxes, "dev"), function() { asked += 1 })
         until("the check", 3000, idle, function() {
           after(200, function() { finish(asked === 0 && /is your own home/.test(DistroboxState.lastError) ? "" : "asked " + asked + ", notice: " + DistroboxState.lastError) })
+        })
+      })
+    },
+    "export-show": function() {
+      exportsShown(function(list) {
+        finish(JSON.stringify([list.name, list.apps, list.exports]) === JSON.stringify(["t1", [{ file: viewer, name: "Viewer" }], []]) ? "" : JSON.stringify(list))
+      })
+    },
+    "export-app": function() { outAndBack("app", viewer) },
+    "export-bin": function() { outAndBack("bin", "/usr/bin/env") },
+    "export-taken": function() { exportRefused("/usr/bin/less", "Not exported: " + home + "/.local/bin/less is already there and is not from t1") },
+    "export-link": function() { exportRefused("/usr/bin/link", "Not exported: " + home + "/.local/bin/link is already there and is not from t1") },
+    "export-gone": function() { exportRefused("/usr/bin/plain", "Not exported: t1 has no program /usr/bin/plain that can be run") },
+    "export-swap": function() {
+      exportsShown(function() {
+        DistroboxState.addExport("t1", "bin", "/usr/bin/env")
+        until("the export", 3000, function() { return idle() && DistroboxState.exportList.exports.length === 1 }, function() {
+          swap.running = true
+          after(300, function() {
+            DistroboxState.dropExport("t1", home + "/.local/bin/env")
+            noticed(home + "/.local/bin/env is not an export of t1 any more; nothing was deleted")
+          })
+        })
+      })
+    },
+    "export-cancel": function() {
+      exportsShown(function() {
+        DistroboxState.addExport("t1", "bin", "/usr/bin/env")
+        until("the run", 3000, function() { return DistroboxState.stepJob && DistroboxState.stepJob.step === "run" }, function() {
+          after(200, function() {
+            DistroboxState.cancel()
+            noticed("Cancelled while exporting /usr/bin/env; it may be on the desktop already")
+          })
         })
       })
     },

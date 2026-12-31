@@ -22,7 +22,8 @@ if [ ${#scenarios[@]} -eq 0 ]; then
     erase-ok erase-link erase-swap erase-stays erase-fail erase-cancel erase-ask-cancel
     erase-query erase-shared erase-cancel-check erase-cancel-box erase-cancel-gone erase-kill
     convert-ok convert-own-home convert-changed convert-declined convert-fail convert-remade convert-unknown
-    convert-cancel convert-cancel-check)
+    convert-cancel convert-cancel-check
+    export-show export-app export-bin export-taken export-link export-swap export-gone export-cancel)
 fi
 
 mkdir -p "$work/config" "$work/run"
@@ -33,6 +34,7 @@ REAL_KILL=$(type -P kill)
 REAL_RM=$(type -P rm)
 export ERASE_HOME="$work/boxes/dev"
 export REAL_RM REAL_KILL FAKE_LOG="$work/log" QT_QPA_PLATFORM=offscreen
+export BOX_ROOT="$work/box"
 export FIXTURES="$root/tests/fixtures" HOME="$work" XDG_RUNTIME_DIR="$work/run" LC_ALL=C.UTF-8
 unset WAYLAND_DISPLAY DISPLAY DBX_NON_INTERACTIVE
 # The desktop passes its own to the bar. A box that gets it can end the session.
@@ -51,6 +53,18 @@ for scenario in "${scenarios[@]}"; do
   ln -s "$work/run" "$ERASE_HOME/link"
   touch "$work/run/precious"
   if [ "$scenario" = erase-link ]; then rm -rf "$ERASE_HOME"; ln -s "$work" "$ERASE_HOME"; fi
+  if [[ $scenario == export-* ]]; then
+    rm -rf "$work/.local" "$BOX_ROOT"
+    mkdir -p "$work/.local/bin" "$work/.local/share/applications" "$BOX_ROOT/usr/share/applications" "$BOX_ROOT/usr/bin"
+    touch "$BOX_ROOT/usr/share/applications/org.demo.Viewer.desktop" "$BOX_ROOT/usr/bin/plain"
+    printf 'x' > "$BOX_ROOT/usr/bin/env"; chmod +x "$BOX_ROOT/usr/bin/env"
+    # The user's own, and another box's.
+    echo mine > "$work/.local/bin/less"
+    echo mine > "$work/.local/share/applications/org.demo.Viewer.desktop"
+    sed 's/t1/t10/g' "$FIXTURES/distrobox-2.0.0/export-bin" > "$work/.local/bin/other"
+    ln -s /nowhere "$work/.local/bin/link"
+    (cd "$work/.local" && find . -type f -exec cksum {} +; readlink "$work/.local/bin/link") > "$work/before"
+  fi
   out=$(SCENARIO=$scenario PATH="$here/bin:$PATH" timeout 20 qs -p "$work/config" 2>&1)
   code=$?
   [ $code -eq 0 ] || problem "qs exited with $code"
@@ -86,6 +100,17 @@ for scenario in "${scenarios[@]}"; do
   logs-engine)
     # Stopped by the switch, not by the shell's own end: a listing comes after.
     sed -n '/^log stopped/,$p' "$FAKE_LOG" | grep -q '^docker ps' || problem "the old engine's query ran on"
+    ;;
+  export-*)
+    # Whatever happened, what was there before is still there as it was.
+    (cd "$work/.local" && find . -type f -exec cksum {} +; readlink "$work/.local/bin/link") > "$work/after"
+    [ "$scenario" = export-swap ] || [ -z "$(grep -vxFf "$work/after" "$work/before")" ] || problem "a file of the user's changed"
+    case "$scenario" in
+    export-app) ran "distrobox-export --app /usr/share/applications/org.demo.Viewer.desktop" 1; cmp -s "$work/before" "$work/after" || problem "something was left behind" ;;
+    export-bin) ran "distrobox-export --export-path $work/.local/bin --bin /usr/bin/env" 1; ran "rm -- $work/.local/bin/env" 1 ;;
+    export-swap) never '^rm '; [ "$(cat "$work/.local/bin/env")" = "mine now" ] || problem "the new file is gone" ;;
+    *) never '^(distrobox-export|rm) ' ;;
+    esac
     ;;
   convert-own-home | convert-changed | convert-cancel-check) never '^distrobox migrate' ;;
   convert-*) ran "distrobox migrate --yes dev" 1 ;;
