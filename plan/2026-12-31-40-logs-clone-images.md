@@ -96,6 +96,7 @@ Revert the merge. Nothing is stored.
 ## Deviations
 
 - Step 2: the key is `L`, not `l`. The shell's PanelKeyCatcher takes `l` as "move right", so the view never sees it. Found by driving the view with keys.
+- After the diff review: the log is asked for with `--timestamps` and sorted by them, because stdout and stderr come through two pipes; switching engines also stops the running query; clearing the clone source gives a plain Blank its shared home back.
 
 ## Evidence
 
@@ -109,6 +110,8 @@ Revert the merge. Nothing is stored.
 - O3: `the offscreen view, driven by keys` → `C`, a name and Enter ran `distrobox create --yes --name copy2 --clone arch --home …`; a source replaced meanwhile ran nothing and named the reason; a running box says to stop it first
 - 4: `nix flake check` → exit 0; `tests/state/run.sh` → 39 pass
 - O4: `one manifest request per entry of IMAGES` → 19 of 19 answer 200, `ubuntu-toolbox:99.99` answers 404
+- 2 red: `tests/state/run.sh logs-lines logs-second logs-engine logs-no-id` → 4 FAIL before the review fixes
+- 2: `tests/state/run.sh` → 40 pass after them
 
 ## Review triage
 
@@ -117,3 +120,9 @@ Revert the merge. Nothing is stored.
 - codex-plan r1 F2 [blocker] a delayed log has no owner => fixed (plan/2026-12-31-40-logs-clone-images.md)
 - codex-plan r1 F3 the checks do not press the keys => fixed (plan/2026-12-31-40-logs-clone-images.md)
 - codex-plan r1 F4 the image check passes without the new images => fixed (plan/2026-12-31-40-logs-clone-images.md)
+- codex-diff r1: 5 findings
+- codex-diff r1 F1 [blocker] a source replaced since the last list is cloned by name => rejected: the window is one 3-second poll while the form is open, a clone changes nothing in its source, and distrobox names the committed image after what `--clone` is given, so an ID there would name it after the ID
+- codex-diff r1 F2 stdout and stderr lines out of order => fixed (Model.js)
+- codex-diff r1 F3 no answer for a box without a usable ID => fixed (DistroboxState.qml)
+- codex-diff r1 F4 clearing the clone source leaves its own home on a Blank => fixed (Model.js)
+- codex-diff r1 F5 the old engine's log query runs on after a switch => fixed (DistroboxState.qml)

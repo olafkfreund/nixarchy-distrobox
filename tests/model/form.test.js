@@ -185,7 +185,11 @@ test("cloning a box from the list, by name and ID", () => {
   eq(Model.validateForm(f, replaced).errors.clone, "a was replaced since you chose it")
   eq(Model.createArgv(Model.plainForm(f), "podman", replaced, "/home/me", "2.0.0"), null)
   eq(Model.setClone(f, "b", from).cloneId, "2")
-  eq("cloneId" in Model.setClone(f, "", from), false)
+  const none = Model.setClone(f, "", from)
+  eq(["cloneId" in none, none.homeAuto, none.home], [false, false, ""])
+  eq(Model.setClone(Model.setField(f, "home", "/mine"), "", from).home, "/mine")
+  const arch = Model.setClone(Model.setClone(Model.startForm("arch", []), "a", from), "", from)
+  eq([arch.homeAuto, arch.home], [true, "~/.local/share/distrobox/arch"])
   eq("cloneId" in Model.applyTemplate(f, "arch"), false)
 })
 

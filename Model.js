@@ -812,13 +812,26 @@ function inspectHomesArgv(engine, names) {
 
 // By ID: a box made again under the same name has another log.
 function logsArgv(engine, id) {
-  return isContainerId(id) ? [engineFor(engine), "logs", "--tail", "400", id] : null
+  return isContainerId(id) ? [engineFor(engine), "logs", "--timestamps", "--tail", "400", id] : null
 }
 
 // What `l` shows once the engine has answered.
 function logResult(lines, code, name) {
   if (code !== 0) return ["Could not read the log: " + (errorText((lines || []).join("\n")) || "exit " + code)]
-  return lines && lines.length > 0 ? lines : [name + " has not logged anything"]
+  return lines && lines.length > 0 ? logInOrder(lines) : [name + " has not logged anything"]
+}
+
+// stdout and stderr arrive through two pipes, each in order but not with each
+// other. Sorts by the engine's time stamps and takes them off.
+function logInOrder(lines) {
+  var at = ""
+  return lines.map(function(line, i) {
+    var m = /^(\d{4}-\d\d-\d\dT[\d:]+)\.?(\d*)(?:Z|[+-][\d:]+)(?: (.*))?$/.exec(line)
+    if (m) at = m[1] + "." + (m[2] + "000000000").substring(0, 9)
+    return { at: at, i: i, text: m ? m[3] || "" : line }
+  }).sort(function(a, b) {
+    return a.at < b.at ? -1 : a.at > b.at ? 1 : a.i - b.i
+  }).map(function(entry) { return entry.text })
 }
 
 // Runs inside a terminal. distrobox enter waits for the box's first-run setup
@@ -1346,6 +1359,11 @@ function setClone(form, name, boxes) {
   var source = boxByName(boxes, name)
   if (source) next.cloneId = source.fullId
   else delete next.cloneId
+  // Back to a plain Blank, which shares your home, unless one was typed.
+  if (!name && !next.template && next.homeAuto) {
+    next.homeAuto = false
+    next.home = ""
+  }
   return next
 }
 

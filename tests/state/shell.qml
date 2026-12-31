@@ -331,7 +331,7 @@ ShellRoot {
       })
     },
 
-    "logs-lines": function() { logged("z", function(got) { return got.slice().sort().join("|") === "one red|two" }) },
+    "logs-lines": function() { logged("z", function(got) { return got.join("|") === "one red|two" }) },
     "logs-empty": function() { logged("z", function(got) { return got.join("|") === "z has not logged anything" }) },
     "logs-fail": function() { logged("z", function(got) { return got.join("|") === "Could not read the log: no container with that ID" }) },
     // The second request ends the first, and each caller gets only its own answer.
@@ -341,7 +341,7 @@ ShellRoot {
         var second = []
         DistroboxState.readLog(Model.boxByName(DistroboxState.boxes, "slow"), function(lines) { first.push(lines.join("|")) })
         after(300, function() {
-          DistroboxState.readLog(Model.boxByName(DistroboxState.boxes, "z"), function(lines) { second.push(lines.slice().sort().join("|")) })
+          DistroboxState.readLog(Model.boxByName(DistroboxState.boxes, "z"), function(lines) { second.push(lines.join("|")) })
           until("the second log", 2000, function() { return second.length > 0 }, function() {
             after(200, function() {
               finish(JSON.stringify([first, second]) === JSON.stringify([["Interrupted by another log; press L again"], ["one red|two"]]) ? "" : "got " + JSON.stringify([first, second]))
@@ -356,9 +356,16 @@ ShellRoot {
         DistroboxState.readLog(Model.boxByName(DistroboxState.boxes, "slow"), function(lines) { got.push(lines.join("|")) })
         after(300, function() {
           DistroboxState.settings = { containerManager: "docker" }
-          after(300, function() { finish(JSON.stringify(got) === '["The engine changed; press L again"]' ? "" : "got " + JSON.stringify(got)) })
+          after(300, function() {
+            DistroboxState.refresh()
+            after(300, function() { finish(JSON.stringify(got) === '["The engine changed; press L again"]' ? "" : "got " + JSON.stringify(got)) })
+          })
         })
       })
+    },
+    // Must answer, not leave "Reading the log…" up for ever.
+    "logs-no-id": function() {
+      after(50, function() { DistroboxState.readLog({ name: "z", fullId: "sha256:" + "a".repeat(64) }, function(lines) { finish(lines.join("|") === "Cannot tell which box z is; refresh (u) and try again" ? "" : "got " + lines) }) })
     },
     // Read-only: a running job neither blocks it nor loses its own log.
     "logs-stream": function() {

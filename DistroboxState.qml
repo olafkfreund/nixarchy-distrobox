@@ -509,14 +509,16 @@ Singleton {
   property var logWanted: null
   function readLog(box, done) {
     var argv = Model.logsArgv(root.engine, box.fullId)
-    if (!argv) return
+    if (!argv) {
+      done(["Cannot tell which box " + box.name + " is; refresh (u) and try again"])
+      return
+    }
     root.endLog("Interrupted by another log; press L again")
     root.logWanted = { argv: argv, name: box.name, done: done }
-    // Its exit starts the new one.
-    if (logsProcess.running) logsProcess.running = false
-    else root.startLog()
+    root.startLog()
   }
 
+  // While an ended one is still going away, its exit calls this again.
   function startLog() {
     if (!root.logWanted || logsProcess.running) return
     logsProcess.request = root.logWanted
@@ -528,6 +530,7 @@ Singleton {
   function endLog(why) {
     var request = root.logWanted
     root.logWanted = null
+    logsProcess.running = false
     if (request) request.done([why])
   }
 

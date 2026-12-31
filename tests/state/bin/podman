@@ -53,15 +53,20 @@ inspect)
   esac
   ;;
 logs)
-  # logs --tail 400 ID
+  # logs --timestamps --tail 400 ID
   case "$SCENARIO" in
   logs-empty) ;;
   logs-fail) echo "Error: no container with that ID" >&2; exit 125 ;;
   *)
-    # exec: a stopped query must not leave a sleep behind.
-    if [ "$SCENARIO" != logs-stream ] && [ "$4" = "$(id_of slow)" ]; then echo "slow's first line"; exec sleep 5; fi
-    printf 'one \033[31mred\033[0m\n'
-    echo "two" >&2
+    if [ "$SCENARIO" != logs-stream ] && [ "$5" = "$(id_of slow)" ]; then 
+      sleep 5 &
+      trap 'echo "log stopped" >> "$FAKE_LOG"; kill $!; exit' TERM
+      wait
+    fi
+    # The later line first.
+    echo "2026-12-31T10:00:00.200000000Z two" >&2
+    sleep 0.1
+    printf '2026-12-31T10:00:00.100000000Z one \033[31mred\033[0m\n'
     ;;
   esac
   ;;
