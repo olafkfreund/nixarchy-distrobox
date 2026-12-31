@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 40
 tiers:
   1: "light — one pure function and one call, with fixtures of both versions"
