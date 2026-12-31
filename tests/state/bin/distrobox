@@ -38,6 +38,7 @@ if [[ $SCENARIO == *export-* && "$*" == "enter --name t1 -T -- env LC_ALL=C.UTF-
     echo "Starting container..." >&2
     cat "$FIXTURES/apps.txt"
     echo "find: '/usr/local/share/applications': No such file or directory" >&2
+    echo "2026/12/31 14:08:39 failed to execute enter command: failed to enter the container: error running the interactive command :exit status 1" >&2
     exit 1 ;;
   esac
   # Is the target free? It is one of the host's.
