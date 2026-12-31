@@ -43,6 +43,7 @@ var SHORTCUTS = [
   { group: "Box", keys: "y", text: "Copy its name" },
   { group: "Box", keys: "p", text: "Copy a Nix snippet that declares it in nixarchy" },
   { group: "Box", keys: "C", text: "Clone it, when it is stopped: opens the form with it filled in" },
+  { group: "Box", keys: "M", text: "Convert a box in the older format to distrobox 2.0" },
 
   { group: "All boxes", keys: "c", text: "Create a new box" },
   { group: "All boxes", keys: "1  2  3  4", text: "With no boxes yet: start from that distro" },
@@ -2006,6 +2007,13 @@ var CONVERT_FORMAT = '{"id":"{{.Id}}","name":{{json .Name}},"label":{{json (inde
 function convertMessage(name) {
   return "Convert “" + name + "” to distrobox 2.0?\n\nIt is stopped, saved as an image, deleted, and made again from that image. "
     + "Extra engine flags, such as memory limits, and the platform are not kept."
+}
+
+// Why M does nothing on this box, or "".
+function convertPointless(box, version, formats) {
+  if (box.old) return ""
+  if (!canConvert(version)) return "Only distrobox 2 converts boxes; this is " + (version || "an unknown version")
+  return formats && formats[box.fullId] !== undefined ? box.name + " already has the new format" : "The format of " + box.name + " is not known yet; try again"
 }
 
 function convertArgv(engine, name) {

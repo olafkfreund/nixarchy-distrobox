@@ -38,6 +38,14 @@ test("convert: a missing label or one below 2 is the older format", () => {
   for (const v of ["1.8.2.6", "", "dev"]) ok(!Model.canConvert(v), v)
 })
 
+test("convert: M says why it does nothing", () => {
+  const box = { name: "dev", fullId: ID, old: false }
+  eq(Model.convertPointless(Object.assign({}, box, { old: true }), "2.0.0", {}), "")
+  ok(/this is 1\.8\.2\.6$/.test(Model.convertPointless(box, "1.8.2.6", {})))
+  ok(/already has/.test(Model.convertPointless(box, "2.0.0", { [ID]: "2" })))
+  ok(/not known yet/.test(Model.convertPointless(box, "2.0.0", {})))
+})
+
 test("convert: a stock 1.8 box goes through, by exactly these commands", () => {
   const asked = check(inspected())
   ok(asked.done, asked.error)
