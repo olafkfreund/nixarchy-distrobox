@@ -148,7 +148,8 @@ the wallpaper:
 - A box started through `systemd-run` stops with it. Start `demo-fedora` again with
   the plugin's `start` after `--setup`.
 - Run `omarchy-toggle-idle stay-awake`, or the screensaver covers a long first start.
-  Do it after the last shell restart. Disable the dock and
+  Do it before anything slow, or the lock screen comes first, and again after the
+  last shell restart. Disable the dock and
   other floating plugins, and take `empty.png` before `--setup`:
   only a machine with no box at all shows the distro buttons.
 
@@ -177,6 +178,14 @@ Then, there or on a real desktop:
 4. **Encode.** WebM (VP9, `-crf 40`) and MP4 (H.264, `-crf 28`). Look at
    every still, and at a frame sheet of every video
    (`ffmpeg -vf fps=1,scale=…,tile=…`), before committing.
+   - **The showcase video** (`docs/img/showcase.*`): `docs/capture.sh --setup
+     showcase`,
+     set the monitor to 1920x1080 at scale 1.6, restart the shell, then
+     `docs/showcase.sh take DIR` with `SHOWCASE_LAUNCHER='omarchy-shell
+     omarchy.dock apps'` and `SHOWCASE_LAUNCHER_LAYER=omarchy-dock-apps`. The app
+     grid belongs to the dock, so leave that on. On the host:
+     `docs/showcase.sh edit DIR`, then copy its `small.webp` (GitHub does not play
+     a video from the repository) and `small.mp4` (the site) to `docs/img/showcase.*`.
 5. **Tear down.** Run `docs/capture.sh --teardown`, restore do-not-disturb and
    the workspaces, and diff the box list and both config files against a
    snapshot taken before step 1. `docs/img/` must stay under 8 MB, and CI

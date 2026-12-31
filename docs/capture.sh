@@ -3,6 +3,8 @@
 # removes them again. Run it on the desktop the captures are taken on.
 #
 #   docs/capture.sh --setup      create the demo boxes (refuses if any exist)
+#   docs/capture.sh --setup showcase
+#                                the boxes for docs/showcase.sh instead
 #   docs/capture.sh --teardown   remove exactly what --setup created, and put
 #                                back shell.json and omarchy-menu.jsonc
 #   docs/capture.sh --shot NAME X,Y WxH
@@ -33,7 +35,7 @@ img_dir="$(cd "$(dirname "$0")" && pwd)/img"
 fedora=registry.fedoraproject.org/fedora-toolbox:latest
 ubuntu=quay.io/toolbx/ubuntu-toolbox:24.04
 homes="$HOME/.local/share/distrobox"
-boxes=(demo-fedora demo-ubuntu demo-broken)
+boxes=(demo-fedora demo-ubuntu demo-broken demo-app)
 # Made through the plugin itself during the create recording, not by --setup.
 # --setup refuses if it already exists, so at teardown it can only be ours.
 panel_boxes=(demo-new)
@@ -99,6 +101,13 @@ setup() {
     fi
     i=$((i + 1))
   done
+  if [ "$1" = showcase ]; then
+    # A box with a desktop app in it, set up and ready, and one never started.
+    create demo-app "$fedora" --additional-packages gnome-calculator
+    dbx enter --name demo-app -T -- true </dev/null >/dev/null 2>&1
+    create demo-ubuntu "$ubuntu"
+    return
+  fi
   if [ ! -d "$tpl_dir" ]; then mkdir -p "$tpl_dir"; made dir "$tpl_dir"; fi
   cat >"$tpl" <<'INI'
 [dev-ubuntu]
@@ -199,9 +208,9 @@ tour() {
 }
 
 case "${1:-}" in
-  --setup) setup ;;
+  --setup) setup "${2:-tour}" ;;
   --teardown) teardown ;;
   --shot) shift; shot "$@" ;;
   --tour) shift; tour "$@" ;;
-  *) sed -n '2,11p' "$0" >&2; exit 2 ;;
+  *) sed -n "2,13p" "$0" >&2; exit 2 ;;
 esac

@@ -7,9 +7,10 @@ form that knows every `distrobox create` flag. Create and upgrade show
 their progress in the panel, so a multi-minute image pull or package upgrade doesn't
 tie up a terminal.
 
-[![A two-minute tour of nixarchy.distrobox: the menu, a new Ubuntu box, a first start, an upgrade and the bar popup. Click to watch it on the site.](docs/img/tour.png)](https://olafkfreund.github.io/nixarchy-distrobox/)
+[![nixarchy.distrobox in a minute: a new Ubuntu box from the form, its first start, a Fedora app exported and opened from the normal launcher, and a box deleted with its home.](docs/img/showcase.webp)](https://olafkfreund.github.io/nixarchy-distrobox/)
 
-*The tour plays on [the site](https://olafkfreund.github.io/nixarchy-distrobox/).*
+*One real take. The number in the corner is the playback speed. A longer tour is on
+[the site](https://olafkfreund.github.io/nixarchy-distrobox/).*
 
 The whole thing runs from the keyboard and follows your Omarchy theme. It comes
 in two forms:
