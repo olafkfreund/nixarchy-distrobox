@@ -18,7 +18,7 @@ It lists boxes and can:
 - create a box from a form that covers every `distrobox create` flag;
 - enter, start, stop, restart, upgrade or delete a box.
 
-Create and upgrade stream their output into the panel.
+Create and upgrade show their current step in the panel, with the full log on `l`.
 
 `flake.nix` packages the plugin for NixOS and nixarchy. The user guide is
 [`docs/usage.md`](docs/usage.md). The design is in `intent/`, `spec/` and `plan/`.
@@ -132,6 +132,26 @@ d=$(mktemp -d) && git clone -q . "$d/p" && rm -rf "$d/p/.git" && omarchy plugin 
 
 Real captures only, and never of anything but the plugin, `demo-*` boxes and
 the wallpaper:
+
+**Use a disposable desktop**, so that nobody's own desktop is used or shown:
+`nixarchy vm create NAME --template nixarchy-clone`, then
+`nixarchy vm run --detach --no-ssh-agent --no-gpg-agent NAME`.
+- `nixarchy vm exec` sets no-new-privileges, which breaks podman and `sudo`. Run
+  everything through `systemd-run --user --pipe --wait` in the guest.
+- The guest's disk is 4 GB of memory. Before the first pull, put an ext4 image on
+  `/mnt/host` and bind it over `~/.local/share/containers`.
+- Install the build you are about to release as in Verifying live, and `diff -r` it
+  against `nix build`'s result before the first shot.
+- `wl-screenrec` needs a hardware encoder. Put `wf-recorder` on `PATH` instead;
+  `capture.sh --tour` uses it when it is there.
+- A box started through `systemd-run` stops with it. Start `demo-fedora` again with
+  the plugin's `start` after `--setup`.
+- Run `omarchy-toggle-idle stay-awake`, or the screensaver covers a long first start.
+  Do it after the last shell restart. Disable the dock and
+  other floating plugins, and take `empty.png` before `--setup`:
+  only a machine with no box at all shows the distro buttons.
+
+Then, there or on a real desktop:
 
 1. **Stage.** Run `docs/capture.sh --setup`. It refuses if any `demo-*` box or
    home already exists, and it saves `shell.json` and `omarchy-menu.jsonc`.
