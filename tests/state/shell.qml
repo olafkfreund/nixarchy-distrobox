@@ -58,6 +58,18 @@ ShellRoot {
     })
   }
   function pass() { finish("") }
+  readonly property string eraseHome: Quickshell.env("ERASE_HOME")
+  // The question was answered with yes.
+  function confirmed(next) {
+    listed(function() {
+      DistroboxState.checkHome(Model.boxByName(DistroboxState.boxes, "dev"), function(job) {
+        if (job.path !== eraseHome) finish("asked about " + job.path)
+        else if (!DistroboxState.deleteWithHome(job)) finish("refused: " + DistroboxState.lastError)
+        else next()
+      })
+    })
+  }
+  function erased(want) { confirmed(function() { noticed(want) }) }
   function logged(name, good) {
     listed(function() {
       DistroboxState.readLog(Model.boxByName(DistroboxState.boxes, name), function(lines) { finish(good(lines) ? "" : "got " + JSON.stringify(lines)) })
@@ -375,6 +387,43 @@ ShellRoot {
           var before = DistroboxState.log.join("|")
           DistroboxState.readLog(Model.boxByName(DistroboxState.boxes, "slow"), function(lines) {
             finish(lines.length === 2 && DistroboxState.streaming && DistroboxState.log.join("|") === before ? "" : "got " + JSON.stringify([lines, DistroboxState.streaming, DistroboxState.log]))
+          })
+        })
+      })
+    },
+
+    "erase-ok": function() { erased("") },
+    "erase-swap": function() { erased("dev is deleted, but its home " + eraseHome + " was kept: it is not the directory you were asked about any more") },
+    "erase-stays": function() { erased("dev is still there; its home was kept") },
+    "erase-fail": function() { erased("dev is deleted, but not all of its home " + eraseHome + ": rm: cannot remove '" + eraseHome + "/x': Permission denied") },
+    "erase-link": function() {
+      listed(function() {
+        var asked = 0
+        DistroboxState.checkHome(Model.boxByName(DistroboxState.boxes, "dev"), function() { asked += 1 })
+        until("the check", 3000, idle, function() {
+          after(200, function() { finish(asked === 0 && /is your own home/.test(DistroboxState.lastError) ? "" : "asked " + asked + ", notice: " + DistroboxState.lastError) })
+        })
+      })
+    },
+    "erase-cancel": function() {
+      confirmed(function() {
+        until("the rm", 3000, function() { return DistroboxState.homeJob && DistroboxState.homeJob.step === "erase" }, function() {
+          after(200, function() {
+            DistroboxState.cancel()
+            noticed("Cancelled while deleting " + eraseHome + "; part of it may be gone")
+          })
+        })
+      })
+    },
+    "erase-ask-cancel": function() {
+      listed(function() {
+        var asked = 0
+        DistroboxState.checkHome(Model.boxByName(DistroboxState.boxes, "dev"), function() { asked += 1 })
+        after(400, function() {
+          if (DistroboxState.start("dev")) { finish("the lock was free"); return }
+          DistroboxState.cancel()
+          until("the cancel", 1000, idle, function() {
+            after(300, function() { finish(asked === 0 && DistroboxState.lastError === "Checking the home of dev cancelled" ? "" : "asked " + asked + ", notice: " + DistroboxState.lastError) })
           })
         })
       })

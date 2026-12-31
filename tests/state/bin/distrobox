@@ -27,6 +27,12 @@ gone-*" upgrade gone")
 esac
 
 case "$SCENARIO $*" in
+"erase-stays rm "*) exit 0 ;;
+"erase-swap rm "*) mv "$ERASE_HOME" "$ERASE_HOME.old"; mkdir "$ERASE_HOME"; echo gone >> "$FAKE_LOG"; exit 0 ;;
+erase-*" rm "*) echo gone >> "$FAKE_LOG"; exit 0 ;;
+esac
+
+case "$SCENARIO $*" in
 "steps-create create "* | "steps-closed create "*)
   # Real output, slowly enough to be seen line by line.
   while IFS= read -r line; do echo "$line" >&2; sleep 0.12; done < "$FIXTURES/distrobox-2.0.0/create.err"

@@ -16,6 +16,23 @@ box() {
     "$(id_of "$1")" "$1"
 }
 
+# erase-*: one box, dev, until distrobox rm has run, with a home in $ERASE_HOME.
+case "$SCENARIO $*" in
+erase-*" ps -a --no-trunc --format {{.ID}}")
+  grep -q '^gone' "$FAKE_LOG" || id_of dev
+  id_of other
+  exit ;;
+"erase-ask-cancel inspect "*'"mounts"'*) sleep 5 ;;
+erase-*" inspect "*'"mounts"'*)
+  shift 5
+  for id in "$@"; do
+    home=$HOME
+    [ "$id" = "$(id_of dev)" ] && home=$ERASE_HOME
+    printf '{"id":"%s","home":["HOME=%s",""],"mounts":[{"Type":"bind","Source":"%s","Destination":"%s"}]}\n' "$id" "$home" "$home" "$home"
+  done
+  exit ;;
+esac
+
 case "$1" in
 ps)
   if [ "$engine-$SCENARIO" = podman-engine-switch ]; then sleep 0.6; box pod-only; fi
@@ -28,6 +45,7 @@ ps)
   steps-cancel-all) box slow; box y; box z ;;
   gone-*) box gone; box z ;;
   logs-*) box slow; box z ;;
+  erase-*) box dev ;;
   *) box shared ;;
   esac
   ;;

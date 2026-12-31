@@ -89,6 +89,9 @@ Singleton {
   // A delete's first step prints the container's ID; anything but this one
   // drops the rest of the queue. Empty for every other command.
   property string expectId: ""
+  // A delete with its home in progress (Model.homeStep), and who asked first.
+  property var homeJob: null
+  property var homeDone: null
   readonly property bool processRunning: actionProcess.running || streamProcess.running
   readonly property bool mutating: actionProcess.running || streaming || queue.length > 0
 
@@ -291,7 +294,9 @@ Singleton {
     root.queue = []
     root.streamQueue = []
     root.streamAll = false
-    root.lastError = target.label + " cancelled"
+    root.lastError = root.homeJob ? Model.homeCancelled(root.homeJob) : target.label + " cancelled"
+    root.homeJob = null
+    root.homeDone = null
     if (target.process === "stream") {
       root.streamCancelled = true
       root.appendLog("── cancelled")
@@ -354,6 +359,8 @@ Singleton {
     root.pendingVerb = verb
     root.pendingName = name || ""
     root.expectId = ""
+    root.homeJob = null
+    root.homeDone = null
     root.queue = argvs.slice(1)
     root.launch(actionProcess, argvs[0])
     return true
@@ -361,6 +368,33 @@ Singleton {
 
   function start(name) { return known(name) && run([Model.startArgv(root.engine, name)], "starting", name) }
   function stop(name) { return known(name) && run([Model.stopArgv(root.engine, [name])], "stopping", name) }
+
+  // Finds the directory that a delete with its home would delete, and gives
+  // `done` the job to ask about. Read-only, but under the lock like the rest.
+  function checkHome(box, done) {
+    return runHome({ id: box.fullId, name: box.name, engine: root.engine, hostHome: root.hostHome }, "ask", "checking the home of", done)
+  }
+
+  // `job` is what checkHome gave: the box and the directory the user agreed to.
+  function deleteWithHome(job) {
+    if (job.engine !== root.engine) {
+      root.lastError = "The engine changed since you were asked; nothing was deleted"
+      return false
+    }
+    return runHome(job, "delete", "deleting", null)
+  }
+
+  function runHome(job, phase, verb, done) {
+    var first = Model.homeStart(job, phase)
+    if (!first) {
+      root.lastError = "Cannot tell which directory is the home of " + job.name + "; nothing was deleted"
+      return false
+    }
+    if (!run([first.argv], verb, job.name)) return false
+    root.homeJob = first.job
+    root.homeDone = done
+    return true
+  }
 
   // `id` and `engine` are those of the box the question was about. The name
   // alone is not enough: it can mean another box by the time of the answer.
@@ -626,7 +660,15 @@ Singleton {
       var starting = root.pendingVerb === "starting" || root.pendingVerb === "restarting"
       var refused = root.pendingVerb === "deleting" ? Model.deleteRefusal(actionOut.text) : ""
       if (starting && Model.goneBox(actionErr.text)) refused = root.pendingName + " no longer exists"
-      if ((code !== 0 || refused) && !cancelled) {
+      if (root.homeJob) {
+        var step = Model.homeStep(root.homeJob, code, actionOut.text, actionErr.text)
+        var done = root.homeDone
+        root.homeJob = step.argv ? step.job : null
+        if (step.argv) root.queue = [step.argv]
+        else root.homeDone = null
+        if (step.error) root.lastError = step.error
+        else if (step.job && !step.argv && done) Qt.callLater(function() { done(step.job) })
+      } else if ((code !== 0 || refused) && !cancelled) {
         root.lastError = refused || Model.errorText(actionErr.text) || (root.pendingVerb + " failed (exit " + code + ")")
         root.queue = []
       }

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# The real rm, but only inside the test's own directory.
+echo "rm $*" >> "$FAKE_LOG"
+case "${*: -1}" in "$ERASE_HOME"?*) echo "LEAK rm" >> "$FAKE_LOG"; exit 1 ;; "$ERASE_HOME") ;; *) echo "LEAK rm" >> "$FAKE_LOG"; exit 1 ;; esac
+case "$SCENARIO" in
+erase-fail) echo "rm: cannot remove '$ERASE_HOME/x': Permission denied" >&2; exit 1 ;;
+erase-cancel) sleep 5 ;;
+esac
+exec "$REAL_RM" "$@"
