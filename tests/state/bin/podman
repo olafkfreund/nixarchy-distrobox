@@ -43,6 +43,28 @@ erase-*" inspect "*'"mounts"'*)
   exit ;;
 esac
 
+# convert-*: one box, dev, in the older format. distrobox migrate notes in the
+# log when it is gone and when it is made again.
+case "$SCENARIO $*" in
+"convert-"*" info "*) echo false; exit ;;
+convert-*" ps -a --no-trunc --format {{.ID}}	{{.Names}}")
+  [ "$SCENARIO" = convert-unknown ] && { echo "Error: cannot connect" >&2; exit 125; }
+  grep -q '^gone' "$FAKE_LOG" || printf '%s\tdev\n' "$(id_of dev)"
+  grep -q '^remade' "$FAKE_LOG" && printf '%s\tdev\n' "$(id_of dev2)"
+  printf '%s\tother\n' "$(id_of other)"
+  exit ;;
+convert-*" inspect "*autoRemove*)
+  home=$HOME
+  [ "$SCENARIO" = convert-own-home ] && home=$ERASE_HOME
+  [ "$SCENARIO" = convert-cancel-check ] && sleep 5
+  extra=
+  [ "$SCENARIO" = convert-changed ] && [ "$(grep -c '^podman inspect .*autoRemove' "$FAKE_LOG")" -gt 1 ] && extra=',{"Type":"bind","Source":"/srv","Destination":"/data","RW":true}'
+  printf '{"id":"%s","name":"dev","label":"","autoRemove":false,"hostname":"h","env":["HOSTNAME=h","HOME=%s",""],"mounts":[{"Type":"bind","Source":"%s","Destination":"%s","RW":true}%s]}\n' \
+    "$6" "$home" "$home" "$home" "$extra"
+  exit ;;
+convert-*" inspect "*HOME=*) printf '%s\t%s\t\n' "$(id_of dev)" "$HOME"; exit ;;
+esac
+
 case "$1" in
 ps)
   if [ "$engine-$SCENARIO" = podman-engine-switch ]; then sleep 0.6; box pod-only; fi
@@ -55,7 +77,7 @@ ps)
   steps-cancel-all) box slow; box y; box z ;;
   gone-*) box gone; box z ;;
   logs-*) box slow; box z ;;
-  erase-*) box dev ;;
+  erase-* | convert-*) box dev ;;
   *) box shared ;;
   esac
   ;;
@@ -69,7 +91,7 @@ inspect)
     [ "$SCENARIO" = home-retry ] && [ "$(grep -c 'HOME=' "$FAKE_LOG")" -eq 1 ] && exit 125
     for name in "$@"; do
       [[ $format == *.Id* ]] && key=$(id_of "$name") || key=$name
-      printf '%s\t/home/%s\n' "$key" "$engine$made"
+      printf '%s\t/home/%s\t2\n' "$key" "$engine$made"
     done
     ;;
   *)
