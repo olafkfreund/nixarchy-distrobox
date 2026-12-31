@@ -110,6 +110,10 @@ FocusScope {
   property var confirmAction: null
   property string confirmMessage: ""
   property string confirmLabel: "Delete"
+  // A third choice, {label, action}, or null.
+  property var confirmOther: null
+  property double confirmAt: 0
+  readonly property var confirmChoices: ["Cancel", confirmLabel].concat(confirmOther ? [confirmOther.label] : [])
   property bool confirmOpen: false
   // Which button is selected: 0 Cancel, 1 the destructive one.
   property int confirmIndex: 0
@@ -293,7 +297,9 @@ FocusScope {
 
   // ---------------------------------------------------------- confirmation
 
-  function ask(action, message, label) {
+  function ask(action, message, label, other) {
+    root.confirmOther = other || null
+    root.confirmAt = Date.now()
     root.confirmAction = action
     root.confirmMessage = message
     root.confirmLabel = label
@@ -309,7 +315,16 @@ FocusScope {
     var name = box.name
     var id = box.fullId
     var engine = DistroboxState.engine
-    ask(function() { DistroboxState.remove(name, id, engine) }, Model.removeMessage(box, DistroboxState.hostHome), "Delete")
+    ask(function() { DistroboxState.remove(name, id, engine) }, Model.removeMessage(box, DistroboxState.hostHome), "Delete",
+        Model.hasOwnHome(box, DistroboxState.hostHome) ? { label: "Delete with home", action: function() { askRemoveHome(box) } } : null)
+  }
+
+  // The second question, once it is known which directory that is.
+  function askRemoveHome(box) {
+    DistroboxState.checkHome(box, function(job) {
+      if (!root.shown || root.confirmOpen || root.mode !== "list") return
+      ask(function() { DistroboxState.deleteWithHome(job) }, Model.removeHomeMessage(job), "Delete both")
+    })
   }
 
   function askStopAll() {
@@ -323,10 +338,11 @@ FocusScope {
   function closeConfirm() {
     root.confirmOpen = false
     root.confirmAction = null
+    root.confirmOther = null
   }
 
   function confirmAccepted() {
-    var action = root.confirmAction
+    var action = root.confirmIndex === 2 && root.confirmOther ? root.confirmOther.action : root.confirmAction
     closeConfirm()
     if (action) action()
   }
@@ -895,7 +911,8 @@ FocusScope {
         if (event.key === Qt.Key_Escape) { root.closeConfirm(); return }
         if (event.key === Qt.Key_Left || event.key === Qt.Key_Right
             || event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
-          root.confirmIndex = root.confirmIndex === 0 ? 1 : 0
+          var step = event.key === Qt.Key_Left || event.key === Qt.Key_Backtab ? -1 : 1
+          root.confirmIndex = (root.confirmIndex + step + root.confirmChoices.length) % root.confirmChoices.length
           return
         }
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -951,16 +968,16 @@ FocusScope {
               spacing: Style.space(10)
 
               Repeater {
-                model: ["Cancel", root.confirmLabel]
+                model: root.confirmChoices
 
                 BorderSurface {
                   required property int index
                   required property string modelData
 
                   readonly property bool selected: root.confirmIndex === index
-                  readonly property bool destructive: index === 1
+                  readonly property bool destructive: index > 0
 
-                  width: Style.space(88)
+                  width: Math.max(Style.space(88), choiceText.implicitWidth + Style.space(20))
                   height: Style.space(34)
                   color: selected
                     ? (destructive ? Util.alpha(Commons.Color.urgent, 0.22)
@@ -973,6 +990,7 @@ FocusScope {
                   radius: 0
 
                   Text {
+                    id: choiceText
                     textFormat: Text.PlainText
                     anchors.centerIn: parent
                     text: modelData
@@ -984,12 +1002,16 @@ FocusScope {
 
                   MouseArea {
                     anchors.fill: parent
-                    hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onEntered: root.confirmIndex = index
+                    // Hovering does not select: Enter must not mean Delete
+                    // only because the pointer rests there. And the second
+                    // click of a double click must not answer a question
+                    // that has just opened under it.
                     onClicked: {
-                      if (index === 0) root.closeConfirm()
-                      else root.confirmAccepted()
+                      if (index === 0) { root.closeConfirm(); return }
+                      if (Date.now() - root.confirmAt < 600) return
+                      root.confirmIndex = index
+                      root.confirmAccepted()
                     }
                   }
                 }
