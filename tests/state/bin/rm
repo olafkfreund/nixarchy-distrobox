@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Deletes the test's own directory and nothing else, whatever it is given.
+echo "rm $*" >> "$FAKE_LOG"
+[ "$*" = "-rf --one-file-system --preserve-root=all -- $ERASE_HOME" ] || { echo "LEAK rm $*" >> "$FAKE_LOG"; exit 1; }
+case "$SCENARIO" in
+erase-fail) echo "rm: cannot remove '$ERASE_HOME/x': Permission denied" >&2; exit 1 ;;
+erase-cancel) sleep 5 ;;
+erase-kill) trap '' TERM; sleep 2 ;;
+esac
+exec "$REAL_RM" -rf --one-file-system --preserve-root=all -- "$ERASE_HOME"

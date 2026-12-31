@@ -18,7 +18,9 @@ if [ ${#scenarios[@]} -eq 0 ]; then
     version-1 version-2 delete-refused create-taken-1 create-taken-2
     gone-start gone-restart gone-upgrade gone-upgrade-all comma-early comma-unknown
     steps-create steps-refused steps-all steps-cancel steps-cancel-all steps-gap steps-closed
-    logs-lines logs-empty logs-fail logs-second logs-engine logs-stream logs-no-id)
+    logs-lines logs-empty logs-fail logs-second logs-engine logs-stream logs-no-id
+    erase-ok erase-link erase-swap erase-stays erase-fail erase-cancel erase-ask-cancel
+    erase-query erase-shared erase-cancel-check erase-cancel-box erase-cancel-gone erase-kill)
 fi
 
 mkdir -p "$work/config" "$work/run"
@@ -26,7 +28,9 @@ chmod 700 "$work/run"
 cp "$root/Model.js" "$root/DistroboxState.qml" "$root/qmldir" "$here/shell.qml" "$work/config/"
 
 REAL_KILL=$(type -P kill)
-export REAL_KILL FAKE_LOG="$work/log" QT_QPA_PLATFORM=offscreen
+REAL_RM=$(type -P rm)
+export ERASE_HOME="$work/boxes/dev"
+export REAL_RM REAL_KILL FAKE_LOG="$work/log" QT_QPA_PLATFORM=offscreen
 export FIXTURES="$root/tests/fixtures" HOME="$work" XDG_RUNTIME_DIR="$work/run" LC_ALL=C.UTF-8
 unset WAYLAND_DISPLAY DISPLAY DBX_NON_INTERACTIVE
 # The desktop passes its own to the bar. A box that gets it can end the session.
@@ -40,6 +44,11 @@ never() { ! grep -qE -- "$1" "$FAKE_LOG" || problem "must not run: $1"; }
 for scenario in "${scenarios[@]}"; do
   ok=1
   : > "$FAKE_LOG"
+  rm -rf "$work/boxes"
+  mkdir -p "$ERASE_HOME/.cache"
+  ln -s "$work/run" "$ERASE_HOME/link"
+  touch "$work/run/precious"
+  if [ "$scenario" = erase-link ]; then rm -rf "$ERASE_HOME"; ln -s "$work" "$ERASE_HOME"; fi
   out=$(SCENARIO=$scenario PATH="$here/bin:$PATH" timeout 20 qs -p "$work/config" 2>&1)
   code=$?
   [ $code -eq 0 ] || problem "qs exited with $code"
@@ -47,6 +56,8 @@ for scenario in "${scenarios[@]}"; do
   if grep -E 'TypeError|ReferenceError' <<< "$out"; then problem "script error above"; fi
 
   never '^LEAK '
+  # What a link inside a home points to, and the user's own home.
+  [ -e "$work/run/precious" ] && [ -d "$work/config" ] || problem "something outside the home was deleted"
 
   case "$scenario" in
   basic)
@@ -74,6 +85,20 @@ for scenario in "${scenarios[@]}"; do
     # Stopped by the switch, not by the shell's own end: a listing comes after.
     sed -n '/^log stopped/,$p' "$FAKE_LOG" | grep -q '^docker ps' || problem "the old engine's query ran on"
     ;;
+  erase-ok)
+    ran "distrobox rm --force dev" 1
+    [ ! -e "$ERASE_HOME" ] || problem "the home is still there"
+    ;;
+  erase-link | erase-ask-cancel) never '^(distrobox )?rm ' ;;
+  erase-cancel-check)
+    never '^(distrobox )?rm '
+    [ -d "$ERASE_HOME" ] || problem "the home is gone"
+    ;;
+  erase-swap | erase-stays | erase-query | erase-shared | erase-cancel-box | erase-cancel-gone)
+    never '^rm '
+    [ -d "$ERASE_HOME" ] || problem "the home is gone"
+    ;;
+  erase-fail | erase-cancel) ran "distrobox rm --force dev" 1 ;;
   no-late-kill) never '^kill -KILL' ;;
   delete-refused) ran "distrobox rm --force shared" 1 ;;
   create-taken-*) ran "distrobox create --yes --name t1 --image quay.io/a/b:1" 1 ;;

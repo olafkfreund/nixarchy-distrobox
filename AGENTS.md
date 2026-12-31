@@ -59,7 +59,8 @@ omarchy shell nixarchy.distrobox.bar status                       # JSON
   menu, where each value is checked and a delete is confirmed.
 
 **Ask the user first** before `stopAll` or stopping a box (it ends what runs in it)
-and before deleting one (it cannot be undone; the home directory is kept).
+and before deleting one (it cannot be undone; the home directory is kept unless
+**Delete with home** is chosen).
 
 **Check that it works.** `omarchy plugin list` shows it as enabled, and `status`
 names the engine, the distrobox version and the boxes. If something is off, see
@@ -213,6 +214,12 @@ Each rule records a real failure or a hard constraint:
 - **An exit code of 0 is not success.** distrobox 1.8 and 2.0 differ in codes,
   channels and wording; match what they print (`tests/fixtures/` holds the real
   output of both), not the version.
+- **A home directory is deleted only through `Model.homeStep`.** It surveys every
+  container, its mounts, the real paths and this machine's mount table before the
+  question, after the yes and after the box is gone, and refuses on anything unexpected. Never use
+  distrobox's `--rm-home`: 1.8 ignores it, and 2.0 deletes a parent of the user's
+  home or another box's home. A change there needs a refusal test in
+  `tests/model/home.test.js`.
 - **One mutation at a time, via the singleton.** Start, stop, restart, remove,
   create and upgrade are refused while another mutation runs, from either
   surface. Listing never locks.
@@ -255,5 +262,5 @@ issue number.
 
 ## Known follow-ups
 
-- `--rm-home` on delete, and `--root` boxes.
+- `--root` boxes.
 - Wire p620 and razer to this flake.

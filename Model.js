@@ -39,7 +39,7 @@ var SHORTCUTS = [
   { group: "Box", keys: "r", text: "Restart it" },
   { group: "Box", keys: "g", text: "Upgrade its packages, with the log in the panel" },
   { group: "Box", keys: "L", text: "Show the engine's log of it, for a box that will not start" },
-  { group: "Box", keys: "x", text: "Delete it (its home directory is kept)" },
+  { group: "Box", keys: "x", text: "Delete it (its home directory is kept, unless you choose otherwise)" },
   { group: "Box", keys: "y", text: "Copy its name" },
   { group: "Box", keys: "p", text: "Copy a Nix snippet that declares it in nixarchy" },
   { group: "Box", keys: "C", text: "Clone it, when it is stopped: opens the form with it filled in" },
@@ -873,8 +873,8 @@ function sameContainer(output, id) {
   return trim(id) !== "" && trim(output) === trim(id)
 }
 
-// --force already makes distrobox rm non-interactive. No --rm-home: the box's
-// home directory is kept, and the confirm dialog says so.
+// --force already makes distrobox rm non-interactive. No --rm-home: 1.8 ignores
+// it, and 2.0 checks too little before it deletes. See homeStep.
 function removeArgv(engine, name) {
   if (!isBoxName(name)) return null
   return detached(dbx(engine).concat(["distrobox", "rm", "--force", name]))
@@ -981,6 +981,210 @@ function allowsVerb(row, verb, lock) {
     if (actions[i].verb === verb) return actions[i].enabled
   }
   return false
+}
+
+// ------------------------------------------- deleting a box with its home
+//
+// A pure sequence: homeStart gives the first command, and homeStep takes what
+// it printed and gives the next one, an error, or the end. Nothing here trusts
+// the list on screen. A survey of every container of the engine, their mounts,
+// the real paths and this machine's own mounts runs before the question, after the
+// yes, and once more when the box is gone. Anything unexpected ends it.
+//
+// job: {id, name, engine, hostHome}, and from the first survey also {path,
+// ident}: the directory the user was asked about, by name and by device and
+// inode. `phase` is ask, delete or gone.
+
+var HOME_PROTECTED = ["", "/.config", "/.ssh", "/.local/share/distrobox", "/.local/share/containers"]
+
+// HOME only: the rest of the environment can hold secrets. {{.Id}} bare: podman
+// does not know it inside json.
+var SURVEY_FORMAT = '{"id":"{{.Id}}","name":{{json .Name}},"home":[{{range .Config.Env}}{{if and (ge (len .) 5) (eq (slice . 0 5) "HOME=")}}{{json .}},{{end}}{{end}}""],"mounts":{{json .Mounts}}}'
+
+function isPlainPath(value) {
+  return typeof value === "string" && /^\/[^\x00-\x1f\x7f]*$/.test(value)
+}
+
+// a is b, or above it.
+function holds(a, b) {
+  return a === b || a === "/" || b.indexOf(a + "/") === 0
+}
+
+function unique(list) {
+  return list.filter(function(item, i) { return list.indexOf(item) === i })
+}
+
+// /proc/self/mountinfo: [{disk, root, point}], or null when it cannot be read.
+function parseMounts(text) {
+  var out = String(text || "").split("\n").filter(function(l) { return l !== "" }).map(function(line) {
+    var f = line.split(" ").map(function(v) {
+      return v.replace(/\\([0-7]{3})/g, function(_, o) { return String.fromCharCode(parseInt(o, 8)) })
+    })
+    return { disk: f[2], root: f[3], point: f[4] }
+  })
+  var sound = out.every(function(m) { return /^\d+:\d+$/.test(m.disk || "") && m.root && isPlainPath(m.point) })
+  return sound && out.some(function(m) { return m.point === "/" }) ? out : null
+}
+
+// A path as its disk and its place there. Two names for one directory, such as
+// a bind mount, give the same answer, and so do the directories above and below.
+function onDisk(path, mounts) {
+  var best = null
+  // A later mount on the same point hides the earlier one.
+  mounts.forEach(function(m) { if (holds(m.point, path) && (!best || m.point.length >= best.point.length)) best = m })
+  var rest = path.substring(best.point === "/" ? 0 : best.point.length)
+  return { disk: best.disk, path: ((best.root === "/" ? "" : best.root) + rest).replace(/(.)\/$/, "$1") || "/" }
+}
+
+function homeStart(job, phase) {
+  if (!job || !isContainerId(job.id) || !isBoxName(job.name) || !isPlainPath(job.hostHome) || job.hostHome === "/") return null
+  if (phase !== "ask" && !(isPlainPath(job.path) && job.ident)) return null
+  // The paths an engine reports are its own machine's.
+  var argv = engineFor(job.engine) === "docker" ? ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]
+    : ["podman", "info", "--format", "{{.Host.ServiceIsRemote}}"]
+  return { job: Object.assign({}, job, { phase: phase, step: "local" }), argv: detached(argv) }
+}
+
+function homeStep(job, code, out, err) {
+  function fail(why) { return { error: why } }
+  function next(step, argv, more) { return { job: Object.assign({}, job, { step: step }, more || {}), argv: detached(argv) } }
+  var kept = job.phase === "gone" ? job.name + " is deleted, but its home " + job.path + " was kept: " : "The home of " + job.name + " cannot be deleted: "
+  var engine = engineFor(job.engine)
+  var text = String(out || "")
+
+  if (job.step === "erase") {
+    return code === 0 ? { done: true }
+      : fail(job.name + " is deleted, but not all of its home " + job.path + ": " + (errorText(err) || "exit " + code))
+  }
+  if (job.step === "remove") {
+    var refused = deleteRefusal(text)
+    if (code !== 0 || refused) return fail(refused || errorText(err) || "deleting " + job.name + " failed (exit " + code + ")")
+    return homeStart(job, "gone")
+  }
+  if (code !== 0) return fail(kept + (job.step === "stat" ? "there is no directory " + job.survey.path : errorText(err) || job.step + " failed"))
+
+  if (job.step === "local") {
+    if (engine === "docker" ? !/^unix:\/\/\/\S+$/.test(trim(text)) : trim(text) !== "false") return fail(kept + engine + " runs on another machine")
+    return next("list", [engine, "ps", "-a", "--no-trunc", "--format", "{{.ID}}"])
+  }
+
+  if (job.step === "list") {
+    var ids = unique(text.split("\n").map(trim).filter(Boolean))
+    if (!ids.every(function(id) { return /^[0-9a-f]{64}$/.test(id) })) return fail(kept + "the list of containers could not be read")
+    var there = ids.indexOf(job.id) !== -1
+    if (job.phase === "gone" && there) return fail(job.name + " is still there; its home was kept")
+    // An empty answer proves nothing: the others seen before must still be in it.
+    if (job.phase === "gone" && job.ids.some(function(id) { return id !== job.id && ids.indexOf(id) === -1 })) return fail(kept + "the list of containers changed meanwhile")
+    if (job.phase !== "gone" && !there) return fail(job.name + " is no longer there; nothing was deleted")
+    if (ids.length === 0) return homeStep(Object.assign({}, job, { step: "inspect", ids: ids }), 0, "", "")
+    return next("inspect", [engine, "inspect", "--type", "container", "--format", SURVEY_FORMAT].concat(ids), { ids: ids })
+  }
+
+  if (job.step === "inspect") {
+    var boxes = parseSurvey(text)
+    if (!boxes || boxes.map(function(b) { return b.id }).sort().join() !== job.ids.slice().sort().join()) return fail(kept + "the containers could not all be read")
+    var target = job.path
+    var used = []
+    var homes = []
+    for (var i = 0; i < boxes.length; i++) {
+      var env = boxes[i].home.filter(function(h) { return h !== "" })
+      var home = env.length > 0 ? env[env.length - 1].substring(5) : ""
+      var source = ""
+      boxes[i].mounts.forEach(function(m) {
+        if (home && m.Destination === home && m.Type === "bind") source = m.Source
+        if (boxes[i].id !== job.id && m.Source) used.push(m.Source)
+      })
+      if (boxes[i].id === job.id) {
+        // distrobox deletes by name, so the name must still be this box's.
+        if (boxes[i].name.replace(/^\//, "") !== job.name) return fail(job.name + " was renamed or replaced since you were asked; nothing was deleted")
+        if (!source) return fail(kept + "no directory of yours is mounted there")
+        target = source
+      } else if (source) homes.push(source)
+    }
+    var paths = [target].concat(HOME_PROTECTED.map(function(p) { return job.hostHome + p }), homes, unique(used))
+    if (!paths.every(isPlainPath)) return fail(kept + "a path has a character that is not allowed")
+    return next("realpath", ["realpath", "-m", "-z", "--"].concat(paths), { homes: homes.length, count: paths.length })
+  }
+
+  if (job.step === "realpath") {
+    var real = text.split("\0")
+    var from = 1 + HOME_PROTECTED.length
+    // Every path ends in a NUL, so the last piece is empty.
+    if (real.pop() !== "" || real.length !== job.count || !real.every(isPlainPath)) return fail(kept + "its real path could not be read")
+    return next("mounts", ["cat", "/proc/self/mountinfo"], { survey: {
+      path: real[0], mine: real.slice(1, from), homes: real.slice(from, from + job.homes), used: real.slice(from + job.homes)
+    } })
+  }
+
+  if (job.step === "mounts") {
+    var mounts = parseMounts(text)
+    if (!mounts) return fail(kept + "the mounts of this machine could not be read")
+    var why = homeRefusal(job.survey, mounts)
+    if (why) return fail(kept + why)
+    return next("stat", ["stat", "-c", "%d:%i %f", "--", job.survey.path])
+  }
+
+  if (job.step === "stat") {
+    var path = job.survey.path
+    var seen = /^(\d+:\d+) ([0-9a-f]+)$/.exec(trim(text))
+    // The file type is in the mode's top four bits.
+    if (!seen || (parseInt(seen[2], 16) & 0xf000) !== 0x4000) return fail(kept + path + " is not a directory")
+    if (job.phase === "ask") return { done: true, job: Object.assign({}, job, { path: path, ident: seen[1] }) }
+    if (path !== job.path || seen[1] !== job.ident) return fail(kept + "it is not the directory you were asked about any more")
+    if (job.phase === "delete") return { job: Object.assign({}, job, { step: "remove" }), argv: removeArgv(job.engine, job.name) }
+    return next("erase", ["rm", "-rf", "--one-file-system", "--preserve-root=all", "--", path])
+  }
+  return fail(kept + "unexpected step")
+}
+
+// Null when any record is not what SURVEY_FORMAT should give: a container whose
+// mounts are not known could be using the home.
+function parseSurvey(text) {
+  try {
+    var boxes = text.split("\n").filter(function(l) { return l !== "" }).map(function(line) { return JSON.parse(line) })
+    var sound = boxes.every(function(b) {
+      return b && typeof b.id === "string" && typeof b.name === "string" && Array.isArray(b.home) && Array.isArray(b.mounts)
+        && b.home.every(function(h) { return typeof h === "string" })
+        && b.mounts.every(function(m) { return m && typeof m.Source === "string" && typeof m.Destination === "string" })
+    })
+    return sound ? boxes : null
+  } catch (e) {
+    return null
+  }
+}
+
+// Why this directory must stay, or "".
+function homeRefusal(survey, mounts) {
+  var path = survey.path
+  var here = onDisk(path, mounts)
+  function above(a, b) { return a.disk === b.disk && holds(a.path, b.path) }
+  function isAbove(other) { return holds(path, other) || above(here, onDisk(other, mounts)) }
+  if (isAbove(survey.mine[0])) return path + " is your own home, or above it"
+  for (var i = 1; i < survey.mine.length; i++) if (isAbove(survey.mine[i])) return path + " holds " + survey.mine[i]
+  if (mounts.some(function(m) { return holds(path, m.point) })) return "something is mounted in " + path
+  if (survey.homes.concat(survey.used).some(isAbove)) return "another container uses " + path
+  var mine = onDisk(survey.mine[0], mounts)
+  if (survey.homes.some(function(home) {
+    var other = onDisk(home, mounts)
+    return !(other.disk === mine.disk && other.path === mine.path) && (holds(home, path) || above(other, here))
+  })) return path + " is in the home of another box"
+  return ""
+}
+
+// After K. Only `rm` can have deleted part of the home.
+function homeCancelled(job) {
+  if (job.phase === "ask") return "Checking the home of " + job.name + " cancelled"
+  if (job.step === "erase") return "Cancelled while deleting " + job.path + "; part of it may be gone"
+  return "Deleting " + job.name + " cancelled; its home " + job.path + " was kept"
+}
+
+function hasOwnHome(box, hostHome) {
+  var host = trim(hostHome).replace(/\/+$/, "")
+  return !!(box && box.home && host && box.home !== host)
+}
+
+function removeHomeMessage(job) {
+  return "Delete the box “" + job.name + "” and everything in " + job.path + "? This cannot be undone."
 }
 
 function removeMessage(box, hostHome) {

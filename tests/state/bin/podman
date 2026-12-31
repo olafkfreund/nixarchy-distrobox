@@ -16,6 +16,33 @@ box() {
     "$(id_of "$1")" "$1"
 }
 
+# erase-*: one box, dev, until distrobox rm has run, with a home in $ERASE_HOME.
+after=$(grep -c '^gone' "$FAKE_LOG")
+seen=$(grep -c '^podman inspect .*"mounts"' "$FAKE_LOG")
+case "$SCENARIO $*" in
+"erase-"*" info "*) echo false; exit ;;
+"erase-query ps -a --no-trunc --format {{.ID}}") [ "$after" = 0 ] || { echo "Error: cannot connect" >&2; exit 125; } ;;
+"erase-ask-cancel inspect "*'"mounts"'*) sleep 5 ;;
+"erase-cancel-check inspect "*'"mounts"'*) [ "$seen" -lt 2 ] || sleep 5 ;;
+"erase-cancel-gone inspect "*'"mounts"'*) [ "$after" = 0 ] || sleep 5 ;;
+esac
+case "$SCENARIO $*" in
+erase-*" ps -a --no-trunc --format {{.ID}}")
+  grep -q '^gone' "$FAKE_LOG" || id_of dev
+  id_of other
+  exit ;;
+erase-*" inspect "*'"mounts"'*)
+  shift 5
+  for id in "$@"; do
+    home=$HOME
+    name=other
+    [ "$SCENARIO-$after" = erase-shared-1 ] && home=$ERASE_HOME
+    [ "$id" = "$(id_of dev)" ] && home=$ERASE_HOME && name=dev
+    printf '{"id":"%s","name":"%s","home":["HOME=%s",""],"mounts":[{"Type":"bind","Source":"%s","Destination":"%s"}]}\n' "$id" "$name" "$home" "$home" "$home"
+  done
+  exit ;;
+esac
+
 case "$1" in
 ps)
   if [ "$engine-$SCENARIO" = podman-engine-switch ]; then sleep 0.6; box pod-only; fi
@@ -28,6 +55,7 @@ ps)
   steps-cancel-all) box slow; box y; box z ;;
   gone-*) box gone; box z ;;
   logs-*) box slow; box z ;;
+  erase-*) box dev ;;
   *) box shared ;;
   esac
   ;;
