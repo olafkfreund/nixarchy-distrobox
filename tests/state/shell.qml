@@ -69,10 +69,26 @@ ShellRoot {
       })
     })
   }
+  function converted(next) {
+    listed(function() {
+      until("the label", 3000, function() { return Model.boxByName(DistroboxState.boxes, "dev").old }, function() {
+        DistroboxState.checkConvert(Model.boxByName(DistroboxState.boxes, "dev"), function(job) {
+          if (!DistroboxState.convert(job)) finish("refused: " + DistroboxState.lastError)
+          else next()
+        })
+      })
+    })
+  }
+  function convertEnds(want, exit) {
+    converted(function() {
+      if (exit === 1) until("the exit", 3000, function() { return DistroboxState.streamExit === 1 }, function() { noticed(want) })
+      else noticed(want)
+    })
+  }
   // K in that step. The lock is free afterwards, and nothing more runs.
   function eraseCancelled(phase, step, want) {
     confirmed(function() {
-      until(phase + " " + step, 3000, function() { return DistroboxState.homeJob && DistroboxState.homeJob.phase === phase && DistroboxState.homeJob.step === step }, function() {
+      until(phase + " " + step, 3000, function() { return DistroboxState.stepJob && DistroboxState.stepJob.phase === phase && DistroboxState.stepJob.step === step }, function() {
         after(200, function() {
           DistroboxState.cancel()
           noticed(want)
@@ -413,6 +429,48 @@ ShellRoot {
         DistroboxState.checkHome(Model.boxByName(DistroboxState.boxes, "dev"), function() { asked += 1 })
         until("the check", 3000, idle, function() {
           after(200, function() { finish(asked === 0 && /is your own home/.test(DistroboxState.lastError) ? "" : "asked " + asked + ", notice: " + DistroboxState.lastError) })
+        })
+      })
+    },
+    "convert-ok": function() {
+      converted(function() {
+        until("the end", 3000, function() { return idle() && DistroboxState.streamExit !== -1 }, function() {
+          var log = DistroboxState.log.join("\n")
+          finish(DistroboxState.lastError ? "notice: " + DistroboxState.lastError
+            : DistroboxState.streamExit !== 0 ? "exit " + DistroboxState.streamExit
+            : log.indexOf("still there as the image dev:migrate-") === -1 ? "no image in the log: " + log : "")
+        })
+      })
+    },
+    "convert-own-home": function() {
+      listed(function() {
+        DistroboxState.checkConvert(Model.boxByName(DistroboxState.boxes, "dev"), function() { finish("asked") })
+        noticed("dev cannot be converted: it has a home of its own, and distrobox 2.0 deletes such a box without making it again")
+      })
+    },
+    "convert-changed": function() { convertEnds("dev cannot be converted: it changed since you were asked", -1) },
+    "convert-declined": function() { convertEnds("dev was not converted; it is still there", 1) },
+    "convert-fail": function() { convertEnds("dev was removed but not made again. Its contents are in the image dev:migrate-20261231-104217: press c and use it as the image", 1) },
+    "convert-remade": function() { convertEnds("dev was made again, but converting it did not finish; its old contents are also in the image dev:migrate-20261231-104215", 1) },
+    "convert-unknown": function() { convertEnds("It is not known whether dev is still there; its contents are in the image dev:migrate-20261231-104217", 1) },
+    "convert-cancel": function() {
+      converted(function() {
+        until("the removal", 3000, function() { return DistroboxState.streamStep === "Removing the old box" }, function() {
+          after(200, function() {
+            DistroboxState.cancel()
+            noticed("dev was removed but not made again. Its contents are in the image dev:migrate-20261231-104215: press c and use it as the image")
+          })
+        })
+      })
+    },
+    "convert-cancel-check": function() {
+      listed(function() {
+        DistroboxState.checkConvert(Model.boxByName(DistroboxState.boxes, "dev"), function() { finish("asked") })
+        until("the check", 3000, function() { return DistroboxState.stepJob && DistroboxState.stepJob.step === "inspect" }, function() {
+          after(200, function() {
+            DistroboxState.cancel()
+            noticed("Checking dev cancelled; nothing was changed")
+          })
         })
       })
     },

@@ -53,6 +53,9 @@ screenshots and recordings. The walkthrough, from install to troubleshooting, is
 - **Says why a box failed.** `L`, or the log button on a failed box, shows the last
   400 lines the box itself printed.
 - **Clones a box.** `C` on a stopped box opens the form with it filled in.
+- **Converts older boxes.** On distrobox 2, boxes in the format of 1.8 are marked, and
+  `M` converts one after a question. A box that distrobox 2.0.0 would lose or
+  change is refused, with the reason.
 - **Keeps a box you made by hand.** `p` copies a Nix snippet that declares it
   in your nixarchy flake.
 - **One change at a time.** While a start, stop, delete, create or upgrade
@@ -78,6 +81,7 @@ The same list is on the `?` sheet inside the panel (`Model.SHORTCUTS`).
 | `p` | Copy a Nix snippet that declares it in nixarchy |
 | `L` | Show the engine's log of it, for a box that will not start |
 | `C` | Clone it, when it is stopped: opens the form with it filled in |
+| `M` | Convert a box in the older format to distrobox 2.0 |
 | `c` | Create a new box |
 | `1` `2` `3` `4` | With no boxes yet: start from that distro |
 | `U` | Upgrade every box |

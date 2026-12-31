@@ -245,6 +245,37 @@ which box it is on:
 stopped. A box that fails does not stop the rest: the last line of the log
 says how many were upgraded and names the ones that failed.
 
+### Convert a box to distrobox 2.0
+
+Boxes made by distrobox 1.8 keep working on 2.0, but in the older format. With
+distrobox 2 installed, the row under the cursor says "older format, M converts it".
+Nothing is wrong with such a box, and you do not have to convert it.
+
+`M` first checks the box, and then asks. On **Convert**, distrobox stops it, saves it
+as an image, deletes it, and makes it again from that image. The panel shows the step
+and the log. Extra engine flags, such as a memory limit, the platform
+and the box's own system journal are not kept.
+
+distrobox 2.0.0 deletes the old box before it makes the new one, and some boxes do not
+survive that. These are refused before anything is touched:
+- a box with a home directory of its own
+  ([distrobox #2304](https://github.com/89luca89/distrobox/issues/2304)). It would be
+  deleted and not made again;
+- a box with a volume (not a directory of yours), which would be deleted;
+- a box with a read-only directory, which would become writable;
+- a box with a mount that distrobox 2.0 leaves out or adds twice, such as one from `/tmp`,
+  or of a directory that is no longer there;
+- a box that is deleted when it stops, or whose hostname would be lost;
+- a box on an engine on another machine, or one that cannot be checked.
+
+For those, make a new box and move your things over.
+
+Afterwards the old box is still there as an image, named at the end of the log, for
+example `dev:migrate-20261231-104215`. Delete it with `podman rmi` (or `docker rmi`) when
+the new box works. If the conversion fails or you cancel it, the panel looks at what is
+there and says so: the box is still there, it was made again, or it is gone and you can
+make it from the image it names (`c`, then use that name as the image).
+
 ### Keep a box you made by hand
 
 `p` copies a Nix snippet for the box under the cursor and shows it:

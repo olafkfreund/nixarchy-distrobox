@@ -51,8 +51,10 @@ Singleton {
 
   property var rawBoxes: []
   property var homes: ({})
+  // By container ID as well: the distrobox.version label, "" when it has none.
+  property var formats: ({})
   property string homesKey: ""
-  readonly property var boxes: Model.normalizeBoxes(rawBoxes, homes, hostHome)
+  readonly property var boxes: Model.normalizeBoxes(rawBoxes, homes, hostHome, Model.canConvert(version) ? formats : null)
   readonly property var counts: Model.counts(boxes)
 
   property bool reachable: true
@@ -89,9 +91,11 @@ Singleton {
   // A delete's first step prints the container's ID; anything but this one
   // drops the rest of the queue. Empty for every other command.
   property string expectId: ""
-  // A delete with its home in progress (Model.homeStep), and who asked first.
-  property var homeJob: null
-  property var homeDone: null
+  // The box being converted, while distrobox does it; see Model.convertLine.
+  property var convertJob: null
+  // A job that takes one step at a time (Model.jobStep), and who asked for it.
+  property var stepJob: null
+  property var stepDone: null
   readonly property bool processRunning: actionProcess.running || streamProcess.running
   readonly property bool mutating: actionProcess.running || streaming || queue.length > 0
 
@@ -178,6 +182,7 @@ Singleton {
   onEngineChanged: {
     root.rawBoxes = []
     root.homes = ({})
+    root.formats = ({})
     root.homesKey = ""
     root.everLoaded = false
     root.endLog("The engine changed; press L again")
@@ -202,7 +207,7 @@ Singleton {
     if (key === root.homesKey || homesProcess.running) return
     root.homesKey = key
     var argv = Model.inspectHomesArgv(root.engine, names)
-    if (!argv) { root.homes = ({}); return }
+    if (!argv) { root.homes = ({}); root.formats = ({}); return }
     homesProcess.engine = root.engine
     homesProcess.command = argv
     homesProcess.running = true
@@ -296,10 +301,10 @@ Singleton {
     root.queue = []
     root.streamQueue = []
     root.streamAll = false
-    killTimer.note = root.homeJob ? Model.homeCancelled(root.homeJob) : ""
+    killTimer.note = root.stepJob ? Model.jobCancelled(root.stepJob) : ""
     root.lastError = killTimer.note || target.label + " cancelled"
-    root.homeJob = null
-    root.homeDone = null
+    root.stepJob = null
+    root.stepDone = null
     if (target.process === "stream") {
       root.streamCancelled = true
       root.appendLog("── cancelled")
@@ -362,8 +367,8 @@ Singleton {
     root.pendingVerb = verb
     root.pendingName = name || ""
     root.expectId = ""
-    root.homeJob = null
-    root.homeDone = null
+    root.stepJob = null
+    root.stepDone = null
     root.queue = argvs.slice(1)
     root.launch(actionProcess, argvs[0])
     return true
@@ -387,15 +392,64 @@ Singleton {
     return runHome(job, "delete", "deleting", null)
   }
 
+  // done(job) when the box can be converted; ask then, and pass it to convert().
+  function checkConvert(box, done) {
+    return runSteps(Model.convertStart({ id: box.fullId, name: box.name, engine: root.engine, hostHome: root.hostHome }, "ask"), "checking", box.name, done)
+  }
+  // started() once distrobox itself runs, after the last check.
+  function convert(job, started) {
+    if (job.engine !== root.engine) {
+      root.lastError = "The engine changed since you were asked; nothing was changed"
+      return false
+    }
+    return runSteps(Model.convertStart(job, "go"), "checking", job.name, started || null)
+  }
+  function convertEnded(code, wasCancelled) {
+    var job = root.convertJob
+    root.convertJob = null
+    var ok = code === 0 && job.converted
+    root.streamExit = ok ? 0 : wasCancelled ? -1 : code || 1
+    if (!wasCancelled) root.appendLog("── exit " + code + " · " + (ok ? "done" : "failed"))
+    if (ok) {
+      root.lastError = ""
+      root.appendLog("The old box is still there as the image " + job.image + ". Delete it when the new one works.")
+      if (root.active || root.background) root.refresh()
+      return
+    }
+    // What it printed does not say what is left.
+    var after = Model.convertAfter(job)
+    root.pendingVerb = "checking"
+    root.pendingName = job.name
+    nextTick(after.job, after.argv, function() { runSteps(after, "checking", job.name, null) })
+  }
+  // From one process to the other. A process still counts as running in its own
+  // exit, so the next one waits a tick; the queue holds the lock meanwhile, and
+  // K ends the job there.
+  function nextTick(job, argv, start) {
+    root.stepJob = job
+    root.queue = [argv]
+    var op = root.opId
+    Qt.callLater(function() {
+      if (op !== root.opId) return
+      root.queue = []
+      root.stepJob = null
+      start()
+    })
+  }
+
   function runHome(job, phase, verb, done) {
     var first = Model.homeStart(job, phase)
     if (!first) {
       root.lastError = "Cannot tell which directory is the home of " + job.name + "; nothing was deleted"
       return false
     }
-    if (!run([first.argv], verb, job.name)) return false
-    root.homeJob = first.job
-    root.homeDone = done
+    return runSteps(first, verb, job.name, done)
+  }
+  // A job whose every step decides the next one; see Model.jobStep.
+  function runSteps(first, verb, name, done) {
+    if (!first || !run([first.argv], verb, name)) return false
+    root.stepJob = first.job
+    root.stepDone = done
     return true
   }
 
@@ -453,6 +507,7 @@ Singleton {
     root.streamEnded = 0
     root.log = ["$ " + title]
     root.streamGone = false
+    root.convertJob = null
     root.launch(streamProcess, argv)
     return true
   }
@@ -517,6 +572,7 @@ Singleton {
 
   // A line the command printed, not one of our own.
   function streamLine(line) {
+    if (root.convertJob) root.convertJob = Model.convertLine(root.convertJob, Model.stripAnsi(line))
     root.streamStep = Model.streamStep(Model.stripAnsi(line)) || root.streamStep
     root.appendLog(line)
   }
@@ -634,6 +690,7 @@ Singleton {
       // A box removed between list and inspect makes inspect fail, but it
       // still prints the others; take what came back.
       root.homes = Model.parseHomes(homesOut.text)
+      root.formats = Model.parseFormats(homesOut.text)
       // Ask again after the next list.
       if (code !== 0) root.homesKey = ""
     }
@@ -663,17 +720,29 @@ Singleton {
       var starting = root.pendingVerb === "starting" || root.pendingVerb === "restarting"
       var refused = root.pendingVerb === "deleting" ? Model.deleteRefusal(actionOut.text) : ""
       if (starting && Model.goneBox(actionErr.text)) refused = root.pendingName + " no longer exists"
-      if (root.homeJob) {
-        var step = Model.homeStep(root.homeJob, code, actionOut.text, actionErr.text)
-        var done = root.homeDone
-        root.homeJob = step.argv ? step.job : null
+      if (root.stepJob) {
+        var step = Model.jobStep(root.stepJob, code, actionOut.text, actionErr.text)
+        var done = root.stepDone
+        var convertNow = null
+        root.stepJob = step.argv ? step.job : null
         if (step.argv) root.queue = [step.argv]
-        else root.homeDone = null
+        else root.stepDone = null
         if (step.error) root.lastError = step.error
+        else if (step.stream) convertNow = step
         else if (step.job && !step.argv && done) Qt.callLater(function() { done(step.job) })
       } else if ((code !== 0 || refused) && !cancelled) {
         root.lastError = refused || Model.errorText(actionErr.text) || (root.pendingVerb + " failed (exit " + code + ")")
         root.queue = []
+      }
+      if (convertNow) {
+        root.nextTick(convertNow.job, convertNow.stream, function() {
+          root.pendingVerb = ""
+          root.pendingName = ""
+          if (root.startStream(convertNow.stream, "convert " + convertNow.job.name, convertNow.job.name))
+            root.convertJob = convertNow.job
+          if (done) done()
+        })
+        return
       }
       var expected = root.expectId
       root.expectId = ""
@@ -717,6 +786,7 @@ Singleton {
       if (root.streamAll && !wasCancelled) { root.upgradeAllStep(root.streamGone && code === 0 ? 1 : code); return }
       root.streamEnded = Date.now()
       root.clearBusyNotice()
+      if (root.convertJob) { root.convertEnded(code, wasCancelled); return }
       if (wasCancelled) {
         // -1, not the SIGTERM code: LogView renders any code > 0 as a red
         // "failed", and a cancel the user asked for is not a failure. Same

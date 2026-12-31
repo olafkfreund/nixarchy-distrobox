@@ -20,7 +20,9 @@ if [ ${#scenarios[@]} -eq 0 ]; then
     steps-create steps-refused steps-all steps-cancel steps-cancel-all steps-gap steps-closed
     logs-lines logs-empty logs-fail logs-second logs-engine logs-stream logs-no-id
     erase-ok erase-link erase-swap erase-stays erase-fail erase-cancel erase-ask-cancel
-    erase-query erase-shared erase-cancel-check erase-cancel-box erase-cancel-gone erase-kill)
+    erase-query erase-shared erase-cancel-check erase-cancel-box erase-cancel-gone erase-kill
+    convert-ok convert-own-home convert-changed convert-declined convert-fail convert-remade convert-unknown
+    convert-cancel convert-cancel-check)
 fi
 
 mkdir -p "$work/config" "$work/run"
@@ -85,6 +87,8 @@ for scenario in "${scenarios[@]}"; do
     # Stopped by the switch, not by the shell's own end: a listing comes after.
     sed -n '/^log stopped/,$p' "$FAKE_LOG" | grep -q '^docker ps' || problem "the old engine's query ran on"
     ;;
+  convert-own-home | convert-changed | convert-cancel-check) never '^distrobox migrate' ;;
+  convert-*) ran "distrobox migrate --yes dev" 1 ;;
   erase-ok)
     ran "distrobox rm --force dev" 1
     [ ! -e "$ERASE_HOME" ] || problem "the home is still there"

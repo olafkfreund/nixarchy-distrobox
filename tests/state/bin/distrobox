@@ -11,7 +11,7 @@ replay() {
 }
 
 case "$SCENARIO $*" in
-"version-1 --version") replay 1.8.2.6 version; exit 0 ;;
+"version-1 --version" | "convert-v1 --version") replay 1.8.2.6 version; exit 0 ;;
 "comma-early --version") sleep 0.6; replay 2.0.0 version; exit 0 ;;
 "comma-unknown --version") echo "distrobox version 2.0.0"; exit 1 ;;
 *" --version") replay 2.0.0 version; exit 0 ;;
@@ -24,6 +24,16 @@ gone-*" upgrade gone")
   printf %s "$(grep '^Create it now' "$FIXTURES/distrobox-1.8.2.6/start-gone.err")" >&2
   exit 0
   ;;
+esac
+
+# What 2.0.0 printed when it converted a real box, up to the line given.
+migrated() { sed "s/t[12]\([':]\)/dev\1/g;/$2/q" "$FIXTURES/distrobox-2.0.0/$1.err" >&2; }
+case "$SCENARIO $*" in
+"convert-declined migrate --yes dev") printf "Skipping 'dev'.\n" >&2; exit 0 ;;
+"convert-fail migrate --yes dev" | "convert-unknown migrate --yes dev") echo gone >> "$FAKE_LOG"; migrated migrate-fail '^$'; exit 1 ;;
+"convert-cancel migrate --yes dev") migrated migrate '^Removing'; echo gone >> "$FAKE_LOG"; sleep 5; exit 0 ;;
+"convert-remade migrate --yes dev") printf 'gone\nremade\n' >> "$FAKE_LOG"; migrated migrate '^Recreating'; exit 1 ;;
+convert-*" migrate --yes dev") printf 'gone\nremade\n' >> "$FAKE_LOG"; migrated migrate '^$'; exit 0 ;;
 esac
 
 case "$SCENARIO $*" in

@@ -320,6 +320,15 @@ FocusScope {
   }
 
   // The second question, once it is known which directory that is.
+  function askConvert(box) {
+    var why = Model.convertPointless(box, DistroboxState.version, DistroboxState.formats)
+    if (why) { DistroboxState.lastError = why; return }
+    DistroboxState.checkConvert(box, function(job) {
+      if (!root.shown || root.confirmOpen || root.mode !== "list") return
+      ask(function() { DistroboxState.convert(job, function() { if (root.shown && root.mode === "list") setMode("log") }) }, Model.convertMessage(job.name), "Convert")
+      root.confirmAt = Date.now()
+    })
+  }
   function askRemoveHome(box) {
     DistroboxState.checkHome(box, function(job) {
       if (!root.shown || root.confirmOpen || root.mode !== "list") return
@@ -418,6 +427,7 @@ FocusScope {
     // Not l: the shell takes it as "move right".
     else if (key === "L") dispatch(cursorBox.name, "log")
     else if (key === "C") cloneAtCursor()
+    else if (key === "M") askConvert(cursorBox)
     else if (key === "g") upgrade(cursorBox.name)
   }
 
