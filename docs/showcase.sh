@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# The short captioned video in docs/img/showcase.*.
+#
+#   docs/showcase.sh take DIR    record one take into DIR (take.mp4, cues)
+#   docs/showcase.sh edit DIR    cut DIR/take.mp4 into DIR/showcase.mp4
+#
+# Take it on a disposable desktop only, after `docs/capture.sh --setup
+# showcase`, on an empty workspace with do-not-disturb on (AGENTS.md).
+# Every key names the surface it is for, and the take stops when something
+# else has the focus.
+set -euo pipefail
+
+app="Calculator" box=demo-app new=demo-new
+die() { echo "showcase: $*" >&2; exit 3; }
+
+layer() { hyprctl layers -j | grep -q "\"$1\""; }
+window() { [ "$(hyprctl activewindow -j | jq -r '.class // ""')" = "$1" ]; }
+wait_for() { local n; for n in $(seq 100); do "$@" && return; sleep 0.1; done; die "never came: $*"; }
+at_home() { [ "$(hyprctl activeworkspace -j | jq -r .id)" = "$workspace" ] || die "the workspace changed"; }
+
+k() { at_home; layer nixarchy-distrobox-menu || die "no menu before: $*"; wtype "$@"; }
+t() { k -d 90 "$1"; }
+p() { sleep "$1"; }
+status() { omarchy-shell nixarchy.distrobox.bar status; }
+idle() {
+  local n
+  for n in $(seq 300); do [ "$(status | jq -r .mutating)" = false ] && return; sleep 0.5; done
+  die "still busy"
+}
+sel() { k /; p 0.3; k -M ctrl a -m ctrl; t "$1"; p 0.4; k -k Down; p 0.6; }
+# cue SPEED CAPTION: from here on. Speed 0 leaves the part out.
+cue() { echo "$(date +%s.%N) $1 ${2:-}" >>"$cues"; }
+
+# The app launcher that Super+Space opens: its command and its layer (hyprctl layers).
+launcher_layer=${SHOWCASE_LAUNCHER_LAYER:-}
+launcher() { bash -c "${SHOWCASE_LAUNCHER:?the command that opens the app launcher}"; }
+
+act() {
+  cue 1 "Every distrobox, one key away"
+  omarchy-shell shell toggle nixarchy.distrobox '{}'; wait_for layer nixarchy-distrobox-menu
+  p 1.5; k j; p 0.6; k j; p 0.6; k j; p 1
+
+  cue 1 "A new box: a name, a distro, Enter"
+  k c; p 1; t "$new"; p 0.4; k -k Tab; p 0.4; k -k Down; p 0.8; t ubu; p 0.9
+  k -k Return; p 1; k -k Return; p 1.5
+  cue 8 "A new box: a name, a distro, Enter  (8x speed)"
+  idle; [ -z "$(status | jq -r .lastError)" ] || die "the box was not made: $(status)"
+  cue 1 "Created. The first start sets it up"
+  p 1.5; k -k Escape; p 0.6; sel "$new"; k s; p 1.5
+  cue 20 "The first start sets it up  (20x speed)"
+  idle; p 1
+
+  cue 1 "E: put a box's apps on your desktop"
+  sel "$box"; k E; p 0.5; idle; p 1.5; k -k Return; p 0.5
+  cue 4 "E: put a box's apps on your desktop  (4x speed)"
+  idle
+  cue 1 "E: put a box's apps on your desktop"
+  p 2; k -k Escape; p 0.4; k -k Escape; p 0.3; k -k Escape || true; p 0.6
+
+  cue 1 "It is in your normal launcher"
+  launcher; p 0.8; at_home; layer "$launcher_layer" || die "no launcher"
+  wtype -d 90 "$app"; p 1.8
+  layer "$launcher_layer" || die "no launcher"
+  wtype -k Return
+  cue 4 "A Fedora app on NixOS  (4x speed)"
+  wait_for window org.gnome.Calculator
+  cue 1 "A Fedora app on NixOS"
+  p 1; wtype -d 200 "6*7"; wtype -k Return; p 2
+  window org.gnome.Calculator || die "the app lost the focus"
+  hyprctl dispatch 'hl.dsp.window.close()' >/dev/null; p 1
+
+  cue 1 "Done with it? Delete the box, and its home too"
+  omarchy-shell shell toggle nixarchy.distrobox '{}'; wait_for layer nixarchy-distrobox-menu
+  # Cancel, Delete, Delete with home; then Cancel, Delete both.
+  p 0.6; sel "$new"; k x; p 1.8; k -k Right; p 0.3; k -k Right; p 0.6; k -k Return; p 0.5; idle
+  p 2.5; k -k Right; p 0.6; k -k Return; p 0.5
+  cue 8 "Done with it? Delete the box, and its home too  (8x speed)"
+  idle
+  cue 1 "Done with it? Delete the box, and its home too"
+  p 1.8
+  cue 0
+}
+
+take() {
+  local dir=$1 rec rc=0
+  mkdir -p "$dir"; cues="$dir/cues"; : >"$cues"
+  workspace=$(hyprctl activeworkspace -j | jq -r .id)
+  wf-recorder -y -D -r 30 -c libx264 -p crf=14 -p preset=ultrafast -f "$dir/take.mp4" >"$dir/rec.log" 2>&1 &
+  rec=$!
+  # The recorder says when its first frame is.
+  sleep 2
+  (act) || rc=$?
+  sleep 1; date +%s.%N >"$dir/end"
+  kill -INT "$rec"; wait "$rec" || [ $? = 130 ] || rc=1
+  # Before any teardown, which would hide a delete that did not work.
+  if podman container exists "$new" || [ -e "$HOME/.local/share/distrobox/$new" ]; then echo "showcase: $new or its home is still there" >&2; rc=1; fi
+  return "$rc"
+}
+
+edit() {
+  local dir=$1 end start font i=0 list from speed text next n
+  font=$(fc-match -f '%{file}' 'JetBrainsMono Nerd Font:bold')
+  # The take ends when the recorder was told to stop.
+  end=$(cat "$dir/end")
+  start=$(awk -v e="$end" -v d="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$dir/take.mp4")" 'BEGIN { printf "%.3f", e - d }')
+  list="$dir/parts.txt"; : >"$list"
+  mapfile -t lines <"$dir/cues"
+  # Four at a time: each encoder uses several cores.
+  local running=0
+  for n in "${!lines[@]}"; do
+    read -r from speed text <<<"${lines[$n]}"
+    [ "$speed" != 0 ] || continue
+    next=${lines[$((n + 1))]%% *}
+    printf '%s' "$text" >"$dir/caption.$n"
+    ffmpeg -v error -y -ss "$(awk -v a="$from" -v s="$start" 'BEGIN { print a - s }')" -to "$(awk -v a="$next" -v s="$start" 'BEGIN { print a - s }')" -i "$dir/take.mp4" \
+      -vf "setpts=(PTS-STARTPTS)/$speed,fps=30,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:-1:-1,drawtext=fontfile=$font:textfile=$dir/caption.$n:expansion=none:fontsize=46:fontcolor=white:box=1:boxcolor=black@0.75:boxborderw=22:x=(w-tw)/2:y=h-150,format=yuv420p" \
+      -an -c:v libx264 -crf 16 -preset fast "$dir/part.$n.mp4" &
+    running=$((running + 1))
+    if [ $((running % 4)) = 0 ]; then wait; fi
+    echo "file 'part.$n.mp4'" >>"$list"
+    i=$n
+  done
+  wait
+  printf 'nixarchy.distrobox' >"$dir/card1"
+  printf 'Distrobox for the Omarchy shell' >"$dir/card2"
+  printf 'github.com/olafkfreund/nixarchy-distrobox' >"$dir/card3"
+  ffmpeg -v error -y -sseof -0.2 -i "$dir/part.$i.mp4" -frames:v 1 "$dir/last.png"
+  ffmpeg -v error -y -loop 1 -t 3 -i "$dir/last.png" \
+    -vf "fps=30,gblur=sigma=40,eq=brightness=-0.25,drawtext=fontfile=$font:textfile=$dir/card1:fontsize=96:fontcolor=white:x=(w-tw)/2:y=390,drawtext=fontfile=$font:textfile=$dir/card2:fontsize=44:fontcolor=white@0.85:x=(w-tw)/2:y=530,drawtext=fontfile=$font:textfile=$dir/card3:fontsize=44:fontcolor=white:x=(w-tw)/2:y=640,format=yuv420p" \
+    -c:v libx264 -crf 16 -preset fast "$dir/part.card.mp4"
+  echo "file 'part.card.mp4'" >>"$list"
+  ffmpeg -v error -y -f concat -i "$list" -c:v libx264 -crf 20 -preset slow -movflags +faststart "$dir/showcase.mp4"
+  ffprobe -v error -show_entries stream=codec_name,width,height:format=duration,size -of csv=p=0 "$dir/showcase.mp4"
+}
+
+case "${1:-}" in
+  take | edit) [ $# = 2 ] || die "$1 needs a directory"; "$1" "$2" ;;
+  *) sed -n '4,5p' "$0" >&2; exit 2 ;;
+esac
