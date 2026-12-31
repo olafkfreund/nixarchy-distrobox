@@ -1,0 +1,10 @@
+#!/bin/sh
+# distrobox_binary
+# name: t1
+if [ -z "${CONTAINER_ID}" ]; then
+	exec "distrobox-enter"  -n t1  --  '/usr/bin/env'  "$@"
+elif [ -n "${CONTAINER_ID}" ] && [ "${CONTAINER_ID}" != "t1" ]; then
+	exec distrobox-host-exec '/home/me/.local/bin/env' "$@"
+else
+	exec  '/usr/bin/env' "$@"
+fi

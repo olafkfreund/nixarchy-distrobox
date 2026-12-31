@@ -1,0 +1,7 @@
+/usr/share/applications/org.demo.Viewer.desktop:[Desktop Entry]
+/usr/share/applications/org.demo.Viewer.desktop:Name=Viewer
+/usr/share/applications/org.demo.Viewer.desktop:[Desktop Action new]
+/usr/share/applications/org.demo.Viewer.desktop:Name=New Window
+/usr/share/applications/hid.desktop:[Desktop Entry]
+/usr/share/applications/hid.desktop:Name=Hidden thing
+/usr/share/applications/hid.desktop:NoDisplay=true
