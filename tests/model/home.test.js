@@ -5,9 +5,10 @@ const { test, eq, ok, Model } = require("../harness.js")
 const id = c => c.repeat(64)
 const HOME = "/home/me"
 const DEV = HOME + "/.local/share/distrobox/dev"
-const box = (c, home, mounts) => ({ id: id(c), home: ["HOME=/root", "HOME=" + home, ""],
+const box = (c, home, mounts, name) => ({ id: id(c), name: name || (c === "a" ? "dev" : "box-" + c), home: ["HOME=/root", "HOME=" + home, ""],
   mounts: (mounts || [["/", "/run/host"], [HOME, HOME], [home, home]]).map(m => ({ Type: m[2] || "bind", Source: m[0], Destination: m[1] })) })
-const machine = over => Object.assign({ boxes: [box("a", DEV), box("b", HOME)], links: {}, binds: {}, missing: [], points: ["/", "/run"], fail: {}, ran: [] }, over)
+// mounts: [mount point, disk, place on that disk]
+const machine = over => Object.assign({ boxes: [box("a", DEV), box("b", HOME)], links: {}, mounts: [["/", "8:1", "/"], ["/run", "0:5", "/"]], local: "false\n", mode: "41ed", ident: "1:1", fail: {}, ran: [] }, over)
 
 function answer(m, argv) {
   const a = argv.slice(argv.indexOf("setsid") + 1)
@@ -17,17 +18,17 @@ function answer(m, argv) {
   if (m.before) m.before(key, m)
   if (m.fail[key]) return m.fail[key]
   const real = p => { p = p.replace(/(.)\/+$/, "$1"); for (const l in m.links) if (p === l || p.startsWith(l + "/")) p = m.links[l] + p.slice(l.length); return p }
-  const ident = p => { for (const b in m.binds) if (p === b || p.startsWith(b + "/")) p = m.binds[b] + p.slice(b.length); return (m.inodes && m.inodes[p]) || "1:" + [...p].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 1000003, 7) }
   const out = {
+    info: () => m.local,
     ps: () => m.boxes.map(b => b.id + "\n").join(""),
     inspect: () => a.slice(6).map(i => JSON.stringify(m.boxes.find(b => b.id === i)) + "\n").join(""),
-    realpath: () => cut.map(p => real(p) + "\n").join(""),
-    stat: () => cut.filter(p => !m.missing.includes(p)).map(p => ident(p) + " " + p + "\n").join(""),
-    cat: () => m.points.map((p, i) => `${i} 1 0:1 / ${p.replace(/ /g, "\\040")} rw - ext4 x rw\n`).join(""),
+    realpath: () => cut.map(p => real(p) + "\0").join(""),
+    stat: () => m.ident + " " + m.mode + "\n",
+    cat: () => m.mounts.map((p, i) => `${i} 1 ${p[1]} ${p[2]} ${p[0].replace(/ /g, "\\040")} rw - ext4 x rw\n`).join(""),
     distrobox: () => { m.boxes = m.boxes.filter(b => b.id !== id("a")); return "" },
     rm: () => ""
   }[key]()
-  return [key === "stat" && m.missing.length ? 1 : 0, out, ""]
+  return [0, out, ""]
 }
 
 function play(m, job, phase) {
@@ -48,9 +49,9 @@ test("home: asks, then deletes the box, then its directory, in that order", () =
   m.ran = []
   eq(play(m, first.job, "delete"), { done: true })
   eq(m.ran.map(c => c.split(" ")[0] === "podman" ? c.split(" ")[1] : c.split(" ")[0]),
-    ["ps", "inspect", "realpath", "stat", "cat", "env", "ps", "inspect", "realpath", "stat", "cat", "rm"])
+    ["info", "ps", "inspect", "realpath", "cat", "stat", "env", "info", "ps", "inspect", "realpath", "cat", "stat", "rm"])
   eq(m.ran[m.ran.length - 1], "rm -rf --one-file-system --preserve-root=all -- " + DEV)
-  eq(m.ran[0], "podman ps -a --no-trunc --format {{.ID}}")
+  eq(m.ran[1], "podman ps -a --no-trunc --format {{.ID}}")
 })
 
 test("home: the last box of all", () => {
@@ -67,19 +68,26 @@ for (const [what, over, why] of [
   ["above your home", own("/home"), /your own home/],
   ["the root", own("/"), /your own home/],
   ["a link to your home", { boxes: [box("a", "/data/x")], links: { "/data/x": HOME } }, /your own home/],
-  ["a bind mount of your home", { boxes: [box("a", "/data/x")], binds: { "/data/x": HOME } }, /your own home/],
-  ["a bind mount of what is above it", { boxes: [box("a", "/data/x")], binds: { "/data/x": "/home" } }, /your own home/],
+  ["a bind mount of your home", { boxes: [box("a", "/data/x")], mounts: [["/", "8:1", "/"], ["/data/x", "8:1", "/home/me"]] }, /your own home/],
+  ["a bind mount of what is above it", { boxes: [box("a", "/data/x")], mounts: [["/", "8:1", "/"], ["/data/x", "8:1", "/home"]] }, /your own home/],
   [".ssh", own(HOME + "/.ssh"), /holds .*\.ssh/],
   [".local", own(HOME + "/.local"), /holds .*\.config|holds .*\.local/],
   ["a linked .config", { boxes: [box("a", HOME + "/dotfiles")], links: { [HOME + "/.config"]: HOME + "/dotfiles/config" } }, /holds .*dotfiles\/config/],
   ["shared with another box", other(DEV), /another container uses/],
   ["shared through a link", Object.assign(other("/data/y"), { links: { "/data/y": DEV } }), /another container uses/],
-  ["shared through a bind mount", Object.assign(other("/data/y"), { binds: { "/data/y": DEV } }), /another container uses/],
+  ["shared through a bind mount", Object.assign(other("/data/y"), { mounts: [["/", "8:1", "/"], ["/data/y", "8:1", DEV]] }), /another container uses/],
   ["a volume of a plain container", other("/root", [[DEV + "/data", "/data"]]), /another container uses/],
   ["inside another box's home", other(HOME + "/.local/share/distrobox"), /in the home of another box/],
-  ["something mounted below", { points: ["/", DEV + "/my disk"] }, /mounted in/],
-  ["a mount point itself", { points: ["/", DEV] }, /mounted in/],
-  ["no such directory", { missing: [DEV] }, /there is no directory/],
+  ["something mounted below", { mounts: [["/", "8:1", "/"], [DEV + "/my disk", "8:2", "/"]] }, /mounted in/],
+  ["a mount point itself", { mounts: [["/", "8:1", "/"], [DEV, "8:2", "/"]] }, /mounted in/],
+  ["a bind mount of a part of it, used by another box", Object.assign(other("/alias"), { mounts: [["/", "8:1", "/"], ["/alias", "8:1", DEV + "/shared"]] }), /another container uses/],
+  ["inside another box's home, by a second name", Object.assign(other("/alias"), { mounts: [["/", "8:1", "/"], ["/alias", "8:1", HOME + "/.local/share/distrobox"]] }), /in the home of another box/],
+  ["your home on a disk of its own, by a second name", { boxes: [box("a", "/data/x")], mounts: [["/", "8:1", "/"], ["/home", "8:2", "/@home"], ["/data", "8:2", "/@home/me"]], links: { "/data/x": "/data" } }, /your own home/],
+  ["no such directory", { fail: { stat: [1, "", "stat: cannot statx"] } }, /there is no directory/],
+  ["a file", { mode: "81a4" }, /is not a directory/],
+  ["podman on another machine", { local: "true\n" }, /another machine/],
+  ["renamed, and the name given to another box", { boxes: [box("a", DEV, null, "old"), box("b", HOME, null, "dev")] }, /renamed or replaced/],
+  ["a link to a name that ends in a newline", { links: { [DEV]: DEV + "\n" } }, /real path could not be read/],
   ["a home that is not mounted", { boxes: [box("a", DEV, [["/", "/run/host"]])] }, /no directory of yours/],
   ["a home in a volume", { boxes: [box("a", DEV, [["/var/lib/x", DEV, "volume"]])] }, /no directory of yours/],
   ["a control character", own("/data/a\nb"), /not allowed/],
@@ -106,7 +114,10 @@ for (const [what, key, result] of [
   ["the list is empty", "ps", [0, "", ""]], ["inspect fails", "inspect", [1, "", "Error: x"]],
   ["inspect leaves one out", "inspect", [0, JSON.stringify(box("a", DEV)) + "\n", ""]], ["inspect is not JSON", "inspect", [0, "hm\nhm\n", ""]],
   ["realpath fails", "realpath", [1, "", ""]], ["realpath is short", "realpath", [0, DEV + "\n", ""]],
-  ["stat says nothing", "stat", [1, "", ""]], ["the mounts are empty", "cat", [0, "", ""]]
+  ["stat says nothing", "stat", [0, "", ""]], ["the mounts are empty", "cat", [0, "", ""]],
+  ["a container's mounts are missing", "inspect", [0, [{ id: id("a"), name: "dev", home: ["HOME=" + DEV], mounts: [] }, { id: id("b"), name: "b", home: [] }].map(b => JSON.stringify(b) + "\n").join(""), ""]],
+  ["a container is null", "inspect", [0, "null\n", ""]], ["the mounts are cut off", "cat", [0, "1 1 8:1 / / rw\n2 1 8:1", ""]],
+  ["podman does not say where it runs", "info", [0, "", ""]]
 ]) {
   test("home: nothing is deleted when " + what, () => {
     const m = machine({ fail: { [key]: result } })
@@ -135,7 +146,7 @@ test("home: kept when the box is not gone, refused or replaced", () => {
 
 test("home: kept when it changed since the question, or someone else uses it now", () => {
   const job = asked(machine()).job
-  const swap = when => machine({ before: (k, w) => { if (when(w)) w.inodes = { [DEV]: "9:9" } } })
+  const swap = when => machine({ before: (k, w) => { if (when(w)) w.ident = "9:9" } })
   for (const m of [swap(() => true), swap(removed)]) {
     ok(/not the directory you were asked about/.test(play(m, job, "delete").error))
     ok(!erased(m))
@@ -159,4 +170,11 @@ test("home: nothing starts without an ID, a name, your home, or the first survey
   for (const bad of [{ id: "" }, { name: "-x" }, { hostHome: "" }, { hostHome: "/" }, { hostHome: "me" }]) eq(Model.homeStart(Object.assign({}, JOB, bad), "ask"), null)
   eq(Model.homeStart(JOB, "delete"), null)
   eq([Model.hasOwnHome({ home: DEV }, HOME + "/"), Model.hasOwnHome({ home: HOME }, HOME + "/"), Model.hasOwnHome({ home: "" }, HOME), Model.hasOwnHome({ home: DEV }, "")], [true, false, false, false])
+})
+
+test("home: docker must be this machine's own", () => {
+  const start = Model.homeStart(Object.assign({}, JOB, { engine: "docker" }), "ask")
+  eq(start.argv, ["setsid", "docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"])
+  ok(Model.homeStep(start.job, 0, "unix:///var/run/docker.sock\n", "").argv)
+  for (const host of ["ssh://me@there", "tcp://127.0.0.1:2375", "", "unix:///a\nssh://b"]) ok(/another machine/.test(Model.homeStep(start.job, 0, host, "").error), host)
 })

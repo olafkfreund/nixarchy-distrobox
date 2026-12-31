@@ -293,7 +293,8 @@ It refuses, and says why, when the directory:
   podman keep their data;
 - is used by another container, or lies in another box's home;
 - has something mounted in it;
-- cannot be checked, or changed after the question.
+- cannot be checked, changed after the question, or belongs to an engine on another
+  machine.
 
 It looks at the containers of the engine you use. If you have both podman and docker,
 make sure that no box of the other one shares the directory. Files that root made in

@@ -299,7 +299,7 @@ FocusScope {
 
   function ask(action, message, label, other) {
     root.confirmOther = other || null
-    root.confirmAt = Date.now()
+    root.confirmAt = 0
     root.confirmAction = action
     root.confirmMessage = message
     root.confirmLabel = label
@@ -324,6 +324,7 @@ FocusScope {
     DistroboxState.checkHome(box, function(job) {
       if (!root.shown || root.confirmOpen || root.mode !== "list") return
       ask(function() { DistroboxState.deleteWithHome(job) }, Model.removeHomeMessage(job), "Delete both")
+      root.confirmAt = Date.now()
     })
   }
 
@@ -1005,8 +1006,8 @@ FocusScope {
                     cursorShape: Qt.PointingHandCursor
                     // Hovering does not select: Enter must not mean Delete
                     // only because the pointer rests there. And the second
-                    // click of a double click must not answer a question
-                    // that has just opened under it.
+                    // click of a double click must not answer the question
+                    // about the home, which opens by itself.
                     onClicked: {
                       if (index === 0) { root.closeConfirm(); return }
                       if (Date.now() - root.confirmAt < 600) return

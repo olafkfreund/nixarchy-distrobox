@@ -28,6 +28,7 @@ esac
 
 case "$SCENARIO $*" in
 "erase-stays rm "*) exit 0 ;;
+"erase-cancel-box rm "*) sleep 5; exit 0 ;;
 "erase-swap rm "*) mv "$ERASE_HOME" "$ERASE_HOME.old"; mkdir "$ERASE_HOME"; echo gone >> "$FAKE_LOG"; exit 0 ;;
 erase-*" rm "*) echo gone >> "$FAKE_LOG"; exit 0 ;;
 esac

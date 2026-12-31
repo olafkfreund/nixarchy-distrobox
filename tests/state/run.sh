@@ -19,7 +19,8 @@ if [ ${#scenarios[@]} -eq 0 ]; then
     gone-start gone-restart gone-upgrade gone-upgrade-all comma-early comma-unknown
     steps-create steps-refused steps-all steps-cancel steps-cancel-all steps-gap steps-closed
     logs-lines logs-empty logs-fail logs-second logs-engine logs-stream logs-no-id
-    erase-ok erase-link erase-swap erase-stays erase-fail erase-cancel erase-ask-cancel)
+    erase-ok erase-link erase-swap erase-stays erase-fail erase-cancel erase-ask-cancel
+    erase-query erase-shared erase-cancel-check erase-cancel-box erase-cancel-gone erase-kill)
 fi
 
 mkdir -p "$work/config" "$work/run"
@@ -89,7 +90,11 @@ for scenario in "${scenarios[@]}"; do
     [ ! -e "$ERASE_HOME" ] || problem "the home is still there"
     ;;
   erase-link | erase-ask-cancel) never '^(distrobox )?rm ' ;;
-  erase-swap | erase-stays)
+  erase-cancel-check)
+    never '^(distrobox )?rm '
+    [ -d "$ERASE_HOME" ] || problem "the home is gone"
+    ;;
+  erase-swap | erase-stays | erase-query | erase-shared | erase-cancel-box | erase-cancel-gone)
     never '^rm '
     [ -d "$ERASE_HOME" ] || problem "the home is gone"
     ;;

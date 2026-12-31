@@ -69,6 +69,17 @@ ShellRoot {
       })
     })
   }
+  // K in that step. The lock is free afterwards, and nothing more runs.
+  function eraseCancelled(phase, step, want) {
+    confirmed(function() {
+      until(phase + " " + step, 3000, function() { return DistroboxState.homeJob && DistroboxState.homeJob.phase === phase && DistroboxState.homeJob.step === step }, function() {
+        after(200, function() {
+          DistroboxState.cancel()
+          noticed(want)
+        })
+      })
+    })
+  }
   function erased(want) { confirmed(function() { noticed(want) }) }
   function logged(name, good) {
     listed(function() {
@@ -405,15 +416,15 @@ ShellRoot {
         })
       })
     },
-    "erase-cancel": function() {
-      confirmed(function() {
-        until("the rm", 3000, function() { return DistroboxState.homeJob && DistroboxState.homeJob.step === "erase" }, function() {
-          after(200, function() {
-            DistroboxState.cancel()
-            noticed("Cancelled while deleting " + eraseHome + "; part of it may be gone")
-          })
-        })
-      })
+    "erase-query": function() { erased("dev is deleted, but its home " + eraseHome + " was kept: cannot connect") },
+    "erase-shared": function() { erased("dev is deleted, but its home " + eraseHome + " was kept: another container uses " + eraseHome) },
+    "erase-cancel": function() { eraseCancelled("gone", "erase", "Cancelled while deleting " + eraseHome + "; part of it may be gone") },
+    "erase-cancel-check": function() { eraseCancelled("delete", "inspect", "Deleting dev cancelled; its home " + eraseHome + " was kept") },
+    "erase-cancel-box": function() { eraseCancelled("delete", "remove", "Deleting dev cancelled; its home " + eraseHome + " was kept") },
+    "erase-cancel-gone": function() { eraseCancelled("gone", "inspect", "Deleting dev cancelled; its home " + eraseHome + " was kept") },
+    "erase-kill": function() {
+      DistroboxState.killDelayMs = 300
+      eraseCancelled("gone", "erase", "deleting dev did not stop, so it was killed. Cancelled while deleting " + eraseHome + "; part of it may be gone")
     },
     "erase-ask-cancel": function() {
       listed(function() {

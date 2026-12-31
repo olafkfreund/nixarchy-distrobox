@@ -215,8 +215,8 @@ Each rule records a real failure or a hard constraint:
   channels and wording; match what they print (`tests/fixtures/` holds the real
   output of both), not the version.
 - **A home directory is deleted only through `Model.homeStep`.** It surveys every
-  container, the mounts, the real paths and the inodes before the question, after
-  the yes and after the box is gone, and refuses on anything unexpected. Never use
+  container, its mounts, the real paths and this machine's mount table before the
+  question, after the yes and after the box is gone, and refuses on anything unexpected. Never use
   distrobox's `--rm-home`: 1.8 ignores it, and 2.0 deletes a parent of the user's
   home or another box's home. A change there needs a refusal test in
   `tests/model/home.test.js`.

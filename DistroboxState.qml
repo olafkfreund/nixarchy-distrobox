@@ -256,6 +256,8 @@ Singleton {
   property int killDelayMs: 10000
   Timer {
     id: killTimer
+    // What a cancelled delete left behind, said after a kill too.
+    property string note: ""
     property var proc: null
     property var pid: null
     property string label: ""
@@ -270,13 +272,13 @@ Singleton {
     killTimer.forced = true
     forceKillProcess.command = argv
     forceKillProcess.running = true
-    root.lastError = killTimer.label + " did not stop — killing it, K tries again"
+    root.lastError = killTimer.label + " did not stop — killing it, K tries again" + (killTimer.note ? ". " + killTimer.note : "")
   }
 
   // Every exit handler starts here. Only the exit proves the kill worked.
   function killSettled() {
     killTimer.stop()
-    if (killTimer.forced) root.lastError = killTimer.label + " did not stop, so it was killed"
+    if (killTimer.forced) root.lastError = killTimer.label + " did not stop, so it was killed" + (killTimer.note ? ". " + killTimer.note : "")
     killTimer.forced = false
   }
 
@@ -294,7 +296,8 @@ Singleton {
     root.queue = []
     root.streamQueue = []
     root.streamAll = false
-    root.lastError = root.homeJob ? Model.homeCancelled(root.homeJob) : target.label + " cancelled"
+    killTimer.note = root.homeJob ? Model.homeCancelled(root.homeJob) : ""
+    root.lastError = killTimer.note || target.label + " cancelled"
     root.homeJob = null
     root.homeDone = null
     if (target.process === "stream") {
