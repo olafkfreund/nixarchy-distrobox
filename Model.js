@@ -2299,10 +2299,12 @@ function hostStep(job, step) {
 }
 
 // A folder that is not there makes find exit 1, and so does a grep that finds
-// nothing, without a word. Neither is a problem.
+// nothing, without a word. Neither is a problem. distrobox 2.0 adds a line of
+// its own about that exit code, which says nothing more.
 function findFailed(code, err) {
   if (code === 0) return ""
   var said = cleanLines(err).filter(function(l) { return /^(find|bfs|grep): |\bError\b/.test(l) || GO_TIMESTAMP.test(l) })
+    .filter(function(l) { return !/error running the interactive command ?: ?exit status 1$/.test(l) })
   return code === 1 && said.every(function(l) { return /No such file or directory/.test(l) }) ? "" : errorText(said.join("\n")) || "exit " + code
 }
 

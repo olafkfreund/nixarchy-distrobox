@@ -17,6 +17,9 @@ const bin = v => fixture("distrobox-" + v + "/export-bin")
 const parsed = (file, text, name) => Model.parseExports(onHost(file, text), name || "t1", HOME)
 
 // The user's folders and the box, played by objects of {path: text}.
+// distrobox 2.0.0 adds this to whatever exits 1 in the box.
+const EXIT1 = "2026/12/31 14:08:39 failed to execute enter command: failed to enter the container: error running the interactive command :exit status 1\n"
+
 function machine(over) {
   const m = Object.assign({ host: {}, links: [], apps: fixture("apps.txt"), bins: ["/usr/bin/env"], version: "2.0.0", fail: {}, ran: [] }, over)
   m.answer = argv => {
@@ -26,11 +29,11 @@ function machine(over) {
     m.ran.push(what + (what === "rm" ? " " + a[2] : what === "run" ? " " + inside[2] : ""))
     if (m.before) m.before(what, m)
     if (m.fail[what]) return m.fail[what]
-    if (what === "apps") return [1, m.apps, "Starting container...\nfind: '/usr/local/share/applications': No such file or directory\n"]
+    if (what === "apps") return [1, m.apps, "Starting container...\nfind: '/usr/local/share/applications': No such file or directory\n" + EXIT1]
     if (what === "host") return [0, Object.keys(m.host).map(f => onHost(f, m.host[f])).join(""), ""]
     if (what === "free") {
       const f = inside[1]
-      return m.host[f] !== undefined || m.links.includes(f) || (m.inBox || []).includes(f) ? [0, f + "\n", ""] : [1, "", "find: '" + f + "': No such file or directory\n"]
+      return m.host[f] !== undefined || m.links.includes(f) || (m.inBox || []).includes(f) ? [0, f + "\n", ""] : [1, "", "find: '" + f + "': No such file or directory\n" + EXIT1]
     }
     if (what === "rm") { delete m.host[a[2]]; return [0, "", ""] }
     const src = inside[2]
@@ -159,6 +162,8 @@ test("export: an answer that cannot be read changes nothing", () => {
     ok(/could not be read/.test(play(machine({ fail: { apps: [1, "", "Starting container...\n" + err] } }), "show").error), err)
   ok(/could not be read/.test(play(machine({ fail: { apps: [127, "", ""] } }), "show").error))
   // No folder with apps, and none for exports.
+  // The box's exit code alone is no reason: something is wrong.
+  ok(/could not be read/.test(play(machine({ fail: { apps: [1, "", EXIT1] } }), "show").error))
   eq(play(machine({ fail: { apps: [1, "", "find: '/usr/share/applications': No such file or directory"], host: [1, "", "find: '/home/me/.local/bin': No such file or directory"] } }), "show").job.apps, [])
 })
 
