@@ -2153,14 +2153,223 @@ function convertEnd(job, code, out) {
   return job.name + " was removed but not made again" + (image ? ". Its contents are in the image " + image + ": press c and use it as the image" : "")
 }
 
+// ------------------------------- a box's apps and programs on the desktop
+
+var APP_DIRS = ["/usr/share/applications", "/usr/local/share/applications", "/var/lib/flatpak/exports/share/applications"]
+
+// distrobox puts these in a shell script and in sed commands.
+function isExportPath(path) {
+  return typeof path === "string" && /^(\/[A-Za-z0-9._+@-]+)+$/.test(path) && path.split("/").indexOf("..") === -1
+}
+
+function baseName(path) {
+  return path.substring(path.lastIndexOf("/") + 1)
+}
+
+// `grep -H` output as {file: [line]}.
+function linesByFile(text) {
+  var out = {}
+  String(text || "").split("\n").forEach(function(row) {
+    var at = row.indexOf(":")
+    var file = row.substring(0, at)
+    if (at < 1 || !isExportPath(file)) return
+    if (!out[file]) out[file] = []
+    out[file].push(row.substring(at + 1))
+  })
+  return out
+}
+
+// The apps in a box, by name: [{file, name}]. The box wrote this text.
+function parseApps(text) {
+  var files = linesByFile(text)
+  var out = []
+  var seen = {}
+  Object.keys(files).forEach(function(file) {
+    var main = false
+    var name = ""
+    var hidden = false
+    files[file].forEach(function(line) {
+      if (line.charAt(0) === "[") main = trim(line) === "[Desktop Entry]"
+      else if (main && line.indexOf("Name=") === 0 && !name) name = sanitize(line.substring(5), 64)
+      else if (main && /^(NoDisplay|Hidden)=true\s*$/.test(line)) hidden = true
+    })
+    // Two files of one name have one place on the desktop.
+    if (!name || hidden || !/\.desktop$/.test(file) || seen[baseName(file)]) return
+    seen[baseName(file)] = true
+    out.push({ file: file, name: name })
+  })
+  return out.sort(function(a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1 })
+}
+
+// What is on the desktop from this box: [{kind, file, source}]. For an app the
+// source is only the launcher's file name.
+function parseExports(text, name, hostHome) {
+  var files = linesByFile(text)
+  var out = []
+  Object.keys(files).forEach(function(file) {
+    var lines = files[file]
+    var base = baseName(file)
+    function first(key) { return lines.filter(function(l) { return l.indexOf(key) === 0 })[0] || "" }
+    if (file === appTarget(hostHome, base)) {
+      // The box's name has no character that is special here but the dot.
+      var enters = new RegExp("^Exec=(\\S*/)?distrobox(-| )enter\\s+-n " + name.replace(/\./g, "\\.") + "\\s+--\\s")
+      if (base.indexOf(name + "-") !== 0 || !/\.desktop$/.test(base)) return
+      if (!enters.test(first("Exec=")) || !endsWith(trim(first("Name=")), "(on " + name + ")")) return
+      out.push({ kind: "app", file: file, source: base.substring(name.length + 1) })
+    } else if (file === binTarget(hostHome, base)) {
+      if (lines.indexOf("# distrobox_binary") === -1 || first("# name: ") !== "# name: " + name) return
+      var runs = lines.map(function(l) { return /^\s+exec\s.*?'([^']+)'/.exec(l) }).filter(Boolean).pop()
+      out.push({ kind: "bin", file: file, source: runs ? sanitize(runs[1], 255) : base })
+    }
+  })
+  return out
+}
+
+function endsWith(text, end) {
+  return text.length >= end.length && text.substring(text.length - end.length) === end
+}
+
+function appTarget(hostHome, base) { return hostHome + "/.local/share/applications/" + base }
+function binTarget(hostHome, base) { return hostHome + "/.local/bin/" + base }
+
+// Where distrobox puts an export of this item.
+function exportTarget(job, item) {
+  return item.kind === "app" ? appTarget(job.hostHome, job.name + "-" + baseName(item.path)) : binTarget(job.hostHome, baseName(item.path))
+}
+
+function exportedAs(exports, target) {
+  return (exports || []).filter(function(e) { return e.file === target })[0] || null
+}
+
+// job: {name, engine, hostHome}, and by phase:
+//   show      what is in the box and what is exported
+//   add       items: [{kind, path}]
+//   drop      file, an export of this box
+//   template  wanted: {apps: [name], bins: [path]}
+function exportStart(job, phase) {
+  if (!job || !isBoxName(job.name) || !isExportPath(job.hostHome)) return null
+  if (phase === "add" && !(job.items && job.items.length > 0 && job.items.every(function(i) { return isExportPath(i.path) }))) return null
+  if (phase === "drop" && !isExportPath(job.file)) return null
+  var next = Object.assign({ items: [], failed: [] }, job, { kind: "export", phase: phase })
+  return phase === "show" || phase === "template" ? appsStep(next) : hostStep(next, "host")
+}
+
+function inBox(job, argv) {
+  return detached(dbx(job.engine).concat(["distrobox", "enter", "--name", job.name, "-T", "--", "env", "LC_ALL=C.UTF-8", "DISTROBOX_HOST_HOME=" + job.hostHome], argv))
+}
+
+function appsStep(job) {
+  return { job: Object.assign({}, job, { step: "apps" }),
+    argv: inBox(job, ["find"].concat(APP_DIRS, ["-name", "*.desktop", "-exec", "grep", "-HE", "^(\\[|Name=|NoDisplay=|Hidden=)", "{}", "+"])) }
+}
+
+function hostStep(job, step) {
+  return { job: Object.assign({}, job, { step: step }),
+    argv: detached(["env", "LC_ALL=C.UTF-8", "find", job.hostHome + "/.local/share/applications", job.hostHome + "/.local/bin", "-maxdepth", "1", "-type", "f",
+      "-exec", "grep", "-IHE", "^(Exec=|Name=|# distrobox_binary$|# name: |[[:space:]]+exec )", "{}", "+"]) }
+}
+
+// A folder that is not there makes find fail, and is no problem.
+function findFailed(code, err) {
+  if (code === 0) return ""
+  var lines = String(err || "").split("\n").filter(function(l) { return /^(find|bfs|grep): /.test(l) })
+  return lines.length > 0 && lines.every(function(l) { return /No such file or directory/.test(l) }) ? "" : errorText(err) || "exit " + code
+}
+
+function exportStep(job, code, out, err) {
+  function with_(more) { return Object.assign({}, job, more) }
+  if (job.step === "apps") {
+    if (goneBox(err)) return { error: job.name + " no longer exists" }
+    // grep finds nothing in no files: also exit 1, and nothing said.
+    var bad = findFailed(code, err)
+    if (bad) return { error: "The apps in " + job.name + " could not be read: " + bad }
+    return hostStep(with_({ apps: parseApps(out) }), "host")
+  }
+  if (job.step === "host" || job.step === "check") {
+    var unread = findFailed(code, err)
+    if (unread) return { error: "The exports could not be read: " + unread }
+    job = with_({ exports: parseExports(out, job.name, job.hostHome) })
+    if (job.phase === "show") return { done: true, job: job }
+    if (job.phase === "drop") {
+      if (!exportedAs(job.exports, job.file)) return { error: job.file + " is not an export of " + job.name + " any more; nothing was deleted" }
+      return { job: Object.assign({}, job, { step: "rm" }), argv: detached(["rm", "--", job.file]) }
+    }
+    if (job.phase === "template" && job.step === "host") {
+      var found = findWanted(job.wanted, job.apps, job.name)
+      job = Object.assign({}, job, { items: found.items, failed: found.failed })
+    }
+    if (job.step === "check" && !exportedAs(job.exports, exportTarget(job, job.items[0])))
+      job = Object.assign({}, job, { failed: job.failed.concat([job.said || notExported(job)]) })
+    if (job.step === "check") job = Object.assign({}, job, { items: job.items.slice(1) })
+    return nextExport(job)
+  }
+  if (job.step === "free") {
+    var target = exportTarget(job, job.items[0])
+    if (code !== 0) return nextExport(with_({ failed: job.failed.concat([target + " is already there and is not from " + job.name]), items: job.items.slice(1) }))
+    return { job: with_({ step: "run" }), argv: exportArgv(job, job.items[0]) }
+  }
+  if (job.step === "run") {
+    if (goneBox(err)) return { error: job.name + " no longer exists" }
+    return hostStep(with_({ said: /Error\b/.test(err || "") ? errorText(err) : "" }), "check")
+  }
+  // rm
+  if (code !== 0) return { error: job.file + " could not be deleted: " + (errorText(err) || "exit " + code) }
+  return { done: true, job: with_({ exports: job.exports.filter(function(e) { return e.file !== job.file }) }) }
+}
+
+function notExported(job) {
+  var item = job.items[0]
+  return job.name + (item.kind === "app" ? " has no app " + item.path + " any more" : " has no program " + item.path + " that can be run")
+}
+
+// The first item that is not exported yet, or the end.
+function nextExport(job) {
+  var items = job.items
+  while (items.length > 0 && exportedAs(job.exports, exportTarget(job, items[0]))) items = items.slice(1)
+  job = Object.assign({}, job, { items: items })
+  if (items.length === 0) return { done: true, job: job, error: job.failed.length > 0 ? "Not exported: " + job.failed.join("; ") : "" }
+  var target = exportTarget(job, items[0])
+  // -L too: a broken link is somebody's file as well.
+  return { job: Object.assign({}, job, { step: "free" }), argv: detached(["test", "!", "-e", target, "-a", "!", "-L", target]) }
+}
+
+// By find, so that it runs on this file or not at all: the exporter takes a
+// path that is gone as a pattern, and exports every match.
+function exportArgv(job, item) {
+  return inBox(job, ["find", "-L", item.path, "-maxdepth", "0", "-type", "f"].concat(
+    item.kind === "app" ? ["-exec", "distrobox-export", "--app", "{}", ";"]
+      : ["-perm", "-100", "-exec", "distrobox-export", "--export-path", job.hostHome + "/.local/bin", "--bin", "{}", ";"]))
+}
+
+// A template's names as items. Exactly, by file name or by Name.
+function findWanted(wanted, apps, name) {
+  var items = []
+  var failed = []
+  wanted.apps.forEach(function(app) {
+    var low = app.toLowerCase()
+    var hits = apps.filter(function(a) {
+      return a.file === app || baseName(a.file).toLowerCase() === low || baseName(a.file).toLowerCase() === low + ".desktop" || a.name.toLowerCase() === low
+    })
+    if (hits.length === 1) items.push({ kind: "app", path: hits[0].file })
+    else failed.push(name + (hits.length === 0 ? " has no app " : " has more than one app ") + app)
+  })
+  wanted.bins.forEach(function(path) { items.push({ kind: "bin", path: path }) })
+  return { items: items, failed: failed }
+}
+
 // ---------------------------------------- jobs that take one step at a time
 
 function jobStep(job, code, out, err) {
+  if (job.kind === "export") return exportStep(job, code, out, err)
   return job.kind === "convert" ? convertStep(job, code, out, err) : homeStep(job, code, out, err)
 }
 
 // What K says, by how far the job was.
 function jobCancelled(job) {
+  if (job.kind === "export") {
+    if (job.step === "run" || job.step === "check") return "Cancelled while exporting " + job.items[0].path + "; it may be on the desktop already"
+    return job.step === "rm" ? "Cancelled while deleting " + job.file : "Looking at the exports of " + job.name + " cancelled"
+  }
   if (job.kind !== "convert") return homeCancelled(job)
   return job.step === "after" ? convertEnd(job, 1, "") : "Checking " + job.name + " cancelled; nothing was changed"
 }
