@@ -53,6 +53,8 @@ screenshots and recordings. The walkthrough, from install to troubleshooting, is
 - **Says why a box failed.** `L`, or the log button on a failed box, shows the last
   400 lines the box itself printed.
 - **Clones a box.** `C` on a stopped box opens the form with it filled in.
+- **Exports apps and programs.** `E` puts a box's apps in your launcher and its
+  programs in `~/.local/bin`, and takes them back. It never writes over a file of yours.
 - **Converts older boxes.** On distrobox 2, boxes in the format of 1.8 are marked, and
   `M` converts one after a question. A box that distrobox 2.0.0 would lose or
   change is refused, with the reason.
