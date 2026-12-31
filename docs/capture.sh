@@ -46,7 +46,18 @@ state="$run_dir/state"
 
 made() { echo "$1 $2" >>"$state"; }
 
-dbx() { env DBX_CONTAINER_MANAGER=podman distrobox "$@"; }
+# Without NOTIFY_SOCKET: a box that inherits it can become the desktop
+# service's main process, and removing it then ends the session (#48).
+dbx() { env -u NOTIFY_SOCKET DBX_CONTAINER_MANAGER=podman DBX_NON_INTERACTIVE=0 distrobox "$@"; }
+
+desktop_safe() {
+  local main
+  main=$(ps -o comm= -p "$(systemctl --user show -p MainPID --value omarchy-hyprland.service)" || true)
+  [ "$main" = start-hyprland ] && return
+  echo "refusing: the desktop's main process is '${main:-unknown}', not start-hyprland;" >&2
+  echo "removing a box could end the session. Log out and in, then run --teardown again." >&2
+  exit 1
+}
 
 refuse_collisions() {
   local b clash=0
@@ -117,11 +128,16 @@ INI
 
 teardown() {
   [ -f "$state" ] || { echo "nothing recorded; nothing to remove"; return; }
-  local kind rest
+  desktop_safe
+  local kind rest left=0
   while read -r kind rest; do
     [ "$kind" = box ] || continue
     if podman container exists "$rest"; then dbx rm --force "$rest" >/dev/null 2>&1 || true; fi
+    # Not the exit code: distrobox 2.0 exits 0 on a failed delete.
+    if podman container exists "$rest"; then echo "still there: box $rest" >&2; left=1; fi
   done <"$state"
+  # Keep the record, so that a second --teardown can finish the job.
+  [ "$left" = 0 ] || exit 1
   while read -r kind rest; do
     [ "$kind" = home ] || continue
     # Only a path this script created, under the distrobox homes directory.
@@ -155,14 +171,19 @@ shot() {
 tour() {
   local out=$1 mon rc
   mon=$(hyprctl monitors -j | jq -r '.[] | select(.focused) | .name')
-  wl-screenrec -o "$mon" -f "$out" >/dev/null 2>&1 &
+  # wl-screenrec needs a hardware encoder, which a VM does not have.
+  if command -v wf-recorder >/dev/null; then
+    wf-recorder -y -D -r 30 -o "$mon" -f "$out" >/dev/null 2>&1 &
+  else
+    wl-screenrec -o "$mon" -f "$out" >/dev/null 2>&1 &
+  fi
   local rec=$!
   sleep 2
-  bash "$(dirname "$0")/tour.sh"
-  rc=$?
+  rc=0
+  bash "$(dirname "$0")/tour.sh" || rc=$? # stop the recorder whatever happens
   sleep 1
   kill -INT "$rec"
-  wait "$rec"
+  wait "$rec" || true
   echo "  $out (tour exit $rc)"
   return "$rc"
 }
