@@ -98,7 +98,12 @@ FocusScope {
   // it is one row's text, not shared state, and it must never disturb the
   // stream a create or upgrade is writing.
   property var snippetLines: []
-  property string snippetName: ""
+  property string snippetTitle: ""
+
+  // Which log this view waits for. An answer to an older request is dropped,
+  // and leaving the text (back, or a reopen) makes every request an old one.
+  property int logTicket: 0
+  onModeChanged: if (mode !== "snippet") root.logTicket += 1
 
   property string filterText: ""
 
@@ -193,12 +198,12 @@ FocusScope {
 
   // c, IPC create, or the menu's {"create":true}.
   // With a template id: that distro, picked from the empty list.
-  function openForm(id) {
+  function openForm(id, clone) {
     root.mode = "form"
     root.helpOpen = false
     root.filterHeld = false
     root.closeConfirm()
-    createForm.start(id)
+    createForm.start(id, clone)
   }
 
   function submitForm(form) {
@@ -230,9 +235,18 @@ FocusScope {
       return
     }
     DistroboxState.copyText(snippet)
-    root.snippetName = box.name
+    root.snippetTitle = "copied the snippet for " + box.name
     root.snippetLines = snippet.split("\n")
     setMode("snippet")
+  }
+
+  // L: what the box itself printed, for one that will not start.
+  function showLog(box) {
+    var ticket = ++root.logTicket
+    root.snippetTitle = "log of " + box.name
+    root.snippetLines = ["Reading the log…"]
+    setMode("snippet")
+    DistroboxState.readLog(box, function(lines) { if (ticket === root.logTicket) root.snippetLines = lines })
   }
 
   // Between reset() and dismiss(), so while the surface is open.
@@ -261,6 +275,7 @@ FocusScope {
     if (verb === "remove") { askRemove(box); return }
     if (verb === "copy") { DistroboxState.copyName(name); return }
     if (verb === "promote") { promote(box); return }
+    if (verb === "log") { showLog(box); return }
     if (verb === "upgrade") { upgrade(name); return }
     if (!Model.allowsVerb(Model.rowsFor([box])[0], verb, root.lock)) {
       if (DistroboxState.mutating) DistroboxState.lastError = DistroboxState.busyText()
@@ -383,7 +398,15 @@ FocusScope {
     else if (key === "r") { if (cursorBox.up) dispatch(cursorBox.name, "restart") }
     else if (key === "y") dispatch(cursorBox.name, "copy")
     else if (key === "p") dispatch(cursorBox.name, "promote")
+    // Not l: the shell takes it as "move right".
+    else if (key === "L") dispatch(cursorBox.name, "log")
+    else if (key === "C") cloneAtCursor()
     else if (key === "g") upgrade(cursorBox.name)
+  }
+
+  function cloneAtCursor() {
+    if (cursorBox.up) DistroboxState.lastError = Model.cloneRunning(cursorBox.name)
+    else openForm("", cursorBox.name)
   }
 
   // ----------------------------------------------------------------- view
@@ -619,7 +642,7 @@ FocusScope {
           width: parent.width
           height: visible ? implicitHeight : 0
           lines: root.snippetLines
-          title: "copied the snippet for " + root.snippetName
+          title: root.snippetTitle
           running: false
           exitCode: -1
           foreground: root.foreground

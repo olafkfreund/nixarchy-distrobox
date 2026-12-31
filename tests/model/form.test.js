@@ -135,6 +135,10 @@ test("imagesMatching filters the curated list", () => {
   eq(Model.imagesMatching("").length, Model.IMAGES.length)
   ok(Model.imagesMatching("ubuntu").every(i => /ubuntu/i.test(i.value + i.label)))
   eq(Model.imagesMatching("zzz"), [])
+  for (const [value, label] of [["ubuntu-toolbox:26.04", "Ubuntu 26.04 toolbox"], ["debian-toolbox:13", "Debian 13 toolbox"],
+    ["rockylinux-toolbox:10", "Rocky Linux 10 toolbox"], ["almalinux-toolbox:10", "AlmaLinux 10 toolbox"], ["centos-toolbox:stream10", "CentOS Stream 10 toolbox"]]) {
+    ok(Model.IMAGES.some(i => i.value.endsWith("/" + value) && i.label === label), label)
+  }
 })
 
 test("formSummary names the source", () => {
@@ -167,6 +171,26 @@ test("clone cycles through stopped boxes and back to none", () => {
   eq(Model.nextClone("stopped1", names), "")
   eq(Model.nextClone("gone", names), "")
   eq(Model.nextClone("", []), "")
+})
+
+test("cloning a box from the list, by name and ID", () => {
+  const from = [{ name: "a", fullId: "1", up: false }, { name: "b", fullId: "2", up: false }]
+  const f = Model.setField(Model.cloneForm("a", from), "name", "copy")
+  eq([f.clone, f.cloneId, f.template, f.home], ["a", "1", "", "~/.local/share/distrobox/copy"])
+  ok(Model.validateForm(f, from).ok)
+  const argv = Model.createArgv(Model.plainForm(f), "podman", from, "/home/me", "2.0.0")
+  eq(argv[argv.indexOf("--clone") + 1], "a")
+  ok(argv.indexOf("--image") === -1)
+  const replaced = [{ name: "a", fullId: "9", up: false }]
+  eq(Model.validateForm(f, replaced).errors.clone, "a was replaced since you chose it")
+  eq(Model.createArgv(Model.plainForm(f), "podman", replaced, "/home/me", "2.0.0"), null)
+  eq(Model.setClone(f, "b", from).cloneId, "2")
+  const none = Model.setClone(f, "", from)
+  eq(["cloneId" in none, none.homeAuto, none.home], [false, false, ""])
+  eq(Model.setClone(Model.setField(f, "home", "/mine"), "", from).home, "/mine")
+  const arch = Model.setClone(Model.setClone(Model.startForm("arch", []), "a", from), "", from)
+  eq([arch.homeAuto, arch.home], [true, "~/.local/share/distrobox/arch"])
+  eq("cloneId" in Model.applyTemplate(f, "arch"), false)
 })
 
 test("emptyForm returns a fresh object each time (reopening starts from defaults)", () => {

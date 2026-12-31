@@ -177,6 +177,7 @@ Singleton {
     root.homes = ({})
     root.homesKey = ""
     root.everLoaded = false
+    root.endLog("The engine changed; press L again")
     if (root.active || root.background) root.refresh()
   }
 
@@ -502,6 +503,37 @@ Singleton {
     return true
   }
 
+  // Read-only, so it never takes the lock and never touches the stream's log.
+  // `done(lines)` is called once: with the log, or with why there is none. One
+  // at a time: a new request ends the one before it.
+  property var logWanted: null
+  function readLog(box, done) {
+    var argv = Model.logsArgv(root.engine, box.fullId)
+    if (!argv) {
+      done(["Cannot tell which box " + box.name + " is; refresh (u) and try again"])
+      return
+    }
+    root.endLog("Interrupted by another log; press L again")
+    root.logWanted = { argv: argv, name: box.name, done: done }
+    root.startLog()
+  }
+
+  // While an ended one is still going away, its exit calls this again.
+  function startLog() {
+    if (!root.logWanted || logsProcess.running) return
+    logsProcess.request = root.logWanted
+    logsProcess.lines = []
+    logsProcess.command = root.logWanted.argv
+    logsProcess.running = true
+  }
+
+  function endLog(why) {
+    var request = root.logWanted
+    root.logWanted = null
+    logsProcess.running = false
+    if (request) request.done([why])
+  }
+
   function runCopy(argv) {
     if (!argv || copyProcess.running) return
     copyProcess.command = argv
@@ -659,6 +691,21 @@ Singleton {
       else if (creating)
         root.appendLog("The box is created. Its first start (s, or enter) finishes setting it up.")
       if (root.active || root.background) root.refresh()
+    }
+  }
+
+  Process {
+    id: logsProcess
+    property var request: null
+    property var lines: []
+    function add(line) { lines = lines.concat([Model.capLine(Model.stripAnsi(line))]).slice(-400) }
+    stdout: SplitParser { onRead: function(line) { logsProcess.add(line) } }
+    stderr: SplitParser { onRead: function(line) { logsProcess.add(line) } }
+    onExited: function(code) {
+      if (root.logWanted !== logsProcess.request) { Qt.callLater(root.startLog); return }
+      var request = root.logWanted
+      root.logWanted = null
+      if (request) request.done(Model.logResult(logsProcess.lines, code, request.name))
     }
   }
 

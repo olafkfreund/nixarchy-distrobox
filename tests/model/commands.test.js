@@ -143,8 +143,21 @@ test("actionsFor offers start or stop by state and locks mutations", () => {
   eq(Model.actionsFor(null, {}), [])
   eq(Model.actionsFor(up, {}).filter(a => a.apart).map(a => a.verb), ["remove"])
   const failed = Model.rowsFor([box({ State: "exited", Status: "Exited (1) now" })])[0]
+  eq(Model.actionsFor(failed, { mutating: true }).filter(a => a.enabled).map(a => a.verb), ["enter", "log"])
   eq(Model.actionsFor(failed, {})[1].tooltip, "Try again  (s)")
   eq(Model.actionsFor(down, {})[1].tooltip, "Start  (s)")
+})
+
+test("a box's log is read by ID, and says so when there is none", () => {
+  const id = "a".repeat(64)
+  eq(Model.logsArgv("docker", id), ["docker", "logs", "--timestamps", "--tail", "400", id])
+  eq([Model.logsArgv("podman", "--all"), Model.logsArgv("podman", undefined)], [null, null])
+  // stdout and stderr come through two pipes, in any order; the stamps tell.
+  eq(Model.logResult(["2026-12-31T10:00:00.2Z two", "2026-12-31T10:00:01.000000001Z ", "2026-12-31T10:00:00.100000000Z one", "2026-12-31T10:00:00.25+01:00 three"], 0, "dev"),
+    ["one", "two", "three", ""])
+  eq(Model.logResult(["x"], 0, "dev"), ["x"])
+  eq(Model.logResult([], 0, "dev"), ["dev has not logged anything"])
+  eq(Model.logResult([], 1, "dev"), ["Could not read the log: exit 1"])
 })
 
 test("removeMessage says the home directory is kept", () => {

@@ -17,7 +17,8 @@ if [ ${#scenarios[@]} -eq 0 ]; then
     stubborn kill-fails no-late-kill delete-same delete-replaced delete-no-id delete-engine-changed
     version-1 version-2 delete-refused create-taken-1 create-taken-2
     gone-start gone-restart gone-upgrade gone-upgrade-all comma-early comma-unknown
-    steps-create steps-refused steps-all steps-cancel steps-cancel-all steps-gap steps-closed)
+    steps-create steps-refused steps-all steps-cancel steps-cancel-all steps-gap steps-closed
+    logs-lines logs-empty logs-fail logs-second logs-engine logs-stream logs-no-id)
 fi
 
 mkdir -p "$work/config" "$work/run"
@@ -68,6 +69,10 @@ for scenario in "${scenarios[@]}"; do
       problem "its child survived"
       "$REAL_KILL" -KILL "$child"
     fi
+    ;;
+  logs-engine)
+    # Stopped by the switch, not by the shell's own end: a listing comes after.
+    sed -n '/^log stopped/,$p' "$FAKE_LOG" | grep -q '^docker ps' || problem "the old engine's query ran on"
     ;;
   no-late-kill) never '^kill -KILL' ;;
   delete-refused) ran "distrobox rm --force shared" 1 ;;

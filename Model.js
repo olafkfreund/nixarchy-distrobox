@@ -38,9 +38,11 @@ var SHORTCUTS = [
   { group: "Box", keys: "s", text: "Start it (waits for its setup) or stop it" },
   { group: "Box", keys: "r", text: "Restart it" },
   { group: "Box", keys: "g", text: "Upgrade its packages, with the log in the panel" },
+  { group: "Box", keys: "L", text: "Show the engine's log of it, for a box that will not start" },
   { group: "Box", keys: "x", text: "Delete it (its home directory is kept)" },
   { group: "Box", keys: "y", text: "Copy its name" },
   { group: "Box", keys: "p", text: "Copy a Nix snippet that declares it in nixarchy" },
+  { group: "Box", keys: "C", text: "Clone it, when it is stopped: opens the form with it filled in" },
 
   { group: "All boxes", keys: "c", text: "Create a new box" },
   { group: "All boxes", keys: "1  2  3  4", text: "With no boxes yet: start from that distro" },
@@ -182,6 +184,8 @@ function deleteRefusal(text) {
 // pads its setup lines and ends them with [ OK ]; apt's "Setting up libc6
 // (2.41-1) ..." is not one of them.
 function streamStep(line) {
+  // An upgrade starts with the setup's words and this prefix, which the setup never has.
+  if (/^distrobox: Installing basic packages\.\.\.$/.test(trim(line))) return "Upgrading packages"
   var text = trim(line).replace(/^distrobox: /, "")
   if (/^Trying to pull /.test(text) || /^\S+: Pulling from /.test(text)) return "Downloading the image"
   if (/^Creating '.*' using image /.test(text)) return "Creating the box"
@@ -806,6 +810,30 @@ function inspectHomesArgv(engine, names) {
   return [engineFor(engine), "inspect", "--type", "container", "--format", HOME_FORMAT].concat(names)
 }
 
+// By ID: a box made again under the same name has another log.
+function logsArgv(engine, id) {
+  return isContainerId(id) ? [engineFor(engine), "logs", "--timestamps", "--tail", "400", id] : null
+}
+
+// What `l` shows once the engine has answered.
+function logResult(lines, code, name) {
+  if (code !== 0) return ["Could not read the log: " + (errorText((lines || []).join("\n")) || "exit " + code)]
+  return lines && lines.length > 0 ? logInOrder(lines) : [name + " has not logged anything"]
+}
+
+// stdout and stderr arrive through two pipes, each in order but not with each
+// other. Sorts by the engine's time stamps and takes them off.
+function logInOrder(lines) {
+  var at = ""
+  return lines.map(function(line, i) {
+    var m = /^(\d{4}-\d\d-\d\dT[\d:]+)\.?(\d*)(?:Z|[+-][\d:]+)(?: (.*))?$/.exec(line)
+    if (m) at = m[1] + "." + (m[2] + "000000000").substring(0, 9)
+    return { at: at, i: i, text: m ? m[3] || "" : line }
+  }).sort(function(a, b) {
+    return a.at < b.at ? -1 : a.at > b.at ? 1 : a.i - b.i
+  }).map(function(entry) { return entry.text })
+}
+
 // Runs inside a terminal. distrobox enter waits for the box's first-run setup
 // itself, so a freshly created box can be entered straight away.
 function enterArgv(engine, name) {
@@ -940,6 +968,8 @@ function actionsFor(row, lock) {
     out.push(action("start", Glyph.play, row.failing ? "Try again  (s)" : "Start  (s)", false, free))
   }
   out.push(action("upgrade", Glyph.upgrade, "Upgrade packages  (g)", false, free))
+  // Read-only, so the lock does not matter.
+  if (row.failing) out.push(action("log", Glyph.logs, "Why it failed: its log  (L)", false, true))
   // apart: drawn away from the rest, so a slip does not land on it.
   out.push(Object.assign(action("remove", Glyph.remove, "Delete  (x)", true, free), { apart: true }))
   return out
@@ -975,16 +1005,22 @@ var DEFAULT_IMAGE = "registry.fedoraproject.org/fedora-toolbox:latest"
 var IMAGES = [
   { value: "registry.fedoraproject.org/fedora-toolbox:latest", label: "Fedora toolbox" },
   { value: "quay.io/fedora/fedora:latest", label: "Fedora" },
+  { value: "quay.io/toolbx/ubuntu-toolbox:26.04", label: "Ubuntu 26.04 toolbox" },
   { value: "quay.io/toolbx/ubuntu-toolbox:24.04", label: "Ubuntu 24.04 toolbox" },
-  { value: "quay.io/toolbx/ubuntu-toolbox:22.04", label: "Ubuntu 22.04 toolbox" },
+  { value: "docker.io/library/ubuntu:26.04", label: "Ubuntu 26.04" },
   { value: "docker.io/library/ubuntu:24.04", label: "Ubuntu 24.04" },
+  { value: "quay.io/toolbx-images/debian-toolbox:13", label: "Debian 13 toolbox" },
+  { value: "docker.io/library/debian:13", label: "Debian 13" },
   { value: "quay.io/toolbx-images/debian-toolbox:12", label: "Debian 12 toolbox" },
   { value: "docker.io/library/debian:12", label: "Debian 12" },
   { value: "quay.io/toolbx/arch-toolbox:latest", label: "Arch toolbox" },
   { value: "quay.io/toolbx-images/alpine-toolbox:latest", label: "Alpine toolbox" },
   { value: "registry.opensuse.org/opensuse/distrobox:latest", label: "openSUSE Tumbleweed" },
+  { value: "quay.io/toolbx-images/rockylinux-toolbox:10", label: "Rocky Linux 10 toolbox" },
   { value: "quay.io/toolbx-images/rockylinux-toolbox:9", label: "Rocky Linux 9 toolbox" },
+  { value: "quay.io/toolbx-images/almalinux-toolbox:10", label: "AlmaLinux 10 toolbox" },
   { value: "quay.io/toolbx-images/almalinux-toolbox:9", label: "AlmaLinux 9 toolbox" },
+  { value: "quay.io/toolbx-images/centos-toolbox:stream10", label: "CentOS Stream 10 toolbox" },
   { value: "quay.io/toolbx-images/centos-toolbox:stream9", label: "CentOS Stream 9 toolbox" }
 ]
 
@@ -1163,6 +1199,10 @@ function inertField(field, form) {
 
 var PATH_CHARS = "letters, digits and _ . / + -"
 
+function cloneRunning(name) {
+  return name + " is running; stop it first (s) to clone it"
+}
+
 // {ok, errors: {field: text}, warnings: {field: text}}. An error blocks the
 // create; a warning is shown and allowed.
 //
@@ -1185,7 +1225,8 @@ function validateForm(form, boxes, version, hostHome) {
   if (clone) {
     var source = boxByName(boxes, clone)
     if (!source) errors.clone = "No box called " + clone
-    else if (source.up) errors.clone = clone + " is running; stop it first (s) to clone it"
+    else if (f.cloneId && source.fullId !== f.cloneId) errors.clone = clone + " was replaced since you chose it"
+    else if (source.up) errors.clone = cloneRunning(clone)
   } else {
     var image = trim(f.image)
     if (!image) errors.image = "An image is required"
@@ -1311,6 +1352,26 @@ function firstErrorIndex(fields, errors) {
   return -1
 }
 
+// With the ID of the box it was chosen from: by the time of the create, the
+// name can mean another box, or one of the other engine.
+function setClone(form, name, boxes) {
+  var next = Object.assign({}, form, { clone: name })
+  var source = boxByName(boxes, name)
+  if (source) next.cloneId = source.fullId
+  else delete next.cloneId
+  // Back to a plain Blank, which shares your home, unless one was typed.
+  if (!name && !next.template && next.homeAuto) {
+    next.homeAuto = false
+    next.home = ""
+  }
+  return next
+}
+
+// C on a box: no distro, since the box is one, but still a home of its own.
+function cloneForm(name, boxes) {
+  return setClone(Object.assign(applyTemplate(emptyForm(), ""), { homeAuto: true }), name, boxes)
+}
+
 function stoppedBoxNames(boxes) {
   var out = []
   for (var i = 0; i < (boxes || []).length; i++) {
@@ -1386,6 +1447,7 @@ function applyTemplate(form, id) {
   var defaults = emptyForm()
   var t = templateById(id)
   next.clone = ""
+  delete next.cloneId
   next.homeAuto = !!t
   if (!t) {
     next.template = ""

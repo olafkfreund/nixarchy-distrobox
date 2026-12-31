@@ -27,6 +27,7 @@ ps)
   no-late-kill) box slow ;;
   steps-cancel-all) box slow; box y; box z ;;
   gone-*) box gone; box z ;;
+  logs-*) box slow; box z ;;
   *) box shared ;;
   esac
   ;;
@@ -48,6 +49,24 @@ inspect)
     # The same first 12 characters, a different container.
     [ "$SCENARIO" = delete-replaced ] && id="${id:0:12}$(id_of other | cut -c13-)"
     echo "$id"
+    ;;
+  esac
+  ;;
+logs)
+  # logs --timestamps --tail 400 ID
+  case "$SCENARIO" in
+  logs-empty) ;;
+  logs-fail) echo "Error: no container with that ID" >&2; exit 125 ;;
+  *)
+    if [ "$SCENARIO" != logs-stream ] && [ "$5" = "$(id_of slow)" ]; then 
+      sleep 5 &
+      trap 'echo "log stopped" >> "$FAKE_LOG"; kill $!; exit' TERM
+      wait
+    fi
+    # The later line first.
+    echo "2026-12-31T10:00:00.200000000Z two" >&2
+    sleep 0.1
+    printf '2026-12-31T10:00:00.100000000Z one \033[31mred\033[0m\n'
     ;;
   esac
   ;;

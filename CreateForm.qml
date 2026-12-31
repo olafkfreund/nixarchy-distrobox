@@ -82,9 +82,10 @@ FocusScope {
 
   // Called every time the form opens: a clean form, cursor on the name. With a
   // template id, its name is suggested and selected, so typing replaces it.
-  function start(id) {
-    root.form = Model.startForm(id, root.boxes)
-    root.advanced = false
+  // `clone` is a box to copy instead; Advanced opens so that it shows.
+  function start(id, clone) {
+    root.form = clone ? Model.cloneForm(clone, root.boxes) : Model.startForm(id, root.boxes)
+    root.advanced = !!clone
     root.touched = ({})
     root.attempted = false
     root.imageIndex = -1
@@ -152,7 +153,7 @@ FocusScope {
     } else if (f.kind === "section") {
       root.advanced = !root.advanced
     } else if (f.kind === "clone") {
-      setValue("clone", Model.nextClone(root.form.clone, root.stoppedNames))
+      root.form = Model.setClone(root.form, Model.nextClone(root.form.clone, root.stoppedNames), root.boxes)
     }
   }
 

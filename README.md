@@ -50,6 +50,9 @@ screenshots and recordings. The walkthrough, from install to troubleshooting, is
   log with `l`. Esc goes back to the list
   and the job keeps running; `o` brings it back. `U` upgrades every box one at
   a time, and a box that fails does not stop the rest.
+- **Says why a box failed.** `L`, or the log button on a failed box, shows the last
+  400 lines the box itself printed.
+- **Clones a box.** `C` on a stopped box opens the form with it filled in.
 - **Keeps a box you made by hand.** `p` copies a Nix snippet that declares it
   in your nixarchy flake.
 - **One change at a time.** While a start, stop, delete, create or upgrade
@@ -73,6 +76,8 @@ The same list is on the `?` sheet inside the panel (`Model.SHORTCUTS`).
 | `x` | Delete it (its home directory is kept) |
 | `y` | Copy its name |
 | `p` | Copy a Nix snippet that declares it in nixarchy |
+| `L` | Show the engine's log of it, for a box that will not start |
+| `C` | Clone it, when it is stopped: opens the form with it filled in |
 | `c` | Create a new box |
 | `1` `2` `3` `4` | With no boxes yet: start from that distro |
 | `U` | Upgrade every box |
