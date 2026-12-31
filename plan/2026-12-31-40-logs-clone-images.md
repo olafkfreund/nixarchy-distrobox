@@ -99,6 +99,10 @@ None yet.
 
 ## Evidence
 
+- 1 red: `node tests/run.js` → 2 failed: the upgrade's own line read as "Setting up the box", on 1.8.2.6 and 2.0.0
+- 1: `node tests/run.js` → 141 passed, 0 failed
+- O1: `node tests/run.js` → both real upgrade outputs end on "Upgrading packages"
+
 ## Review triage
 
 - codex-plan r1: 4 findings

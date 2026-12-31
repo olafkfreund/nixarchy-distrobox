@@ -182,6 +182,8 @@ function deleteRefusal(text) {
 // pads its setup lines and ends them with [ OK ]; apt's "Setting up libc6
 // (2.41-1) ..." is not one of them.
 function streamStep(line) {
+  // An upgrade starts with the setup's words and this prefix, which the setup never has.
+  if (/^distrobox: Installing basic packages\.\.\.$/.test(trim(line))) return "Upgrading packages"
   var text = trim(line).replace(/^distrobox: /, "")
   if (/^Trying to pull /.test(text) || /^\S+: Pulling from /.test(text)) return "Downloading the image"
   if (/^Creating '.*' using image /.test(text)) return "Creating the box"
