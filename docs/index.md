@@ -12,7 +12,7 @@ behind a key, and a new one is a form away.
     <source src="img/rec-tour.webm" type="video/webm">
     <source src="img/rec-tour.mp4" type="video/mp4">
   </video>
-  <figcaption>The whole thing in 90 seconds, all from the keyboard. It moves, filters and opens the <kbd>?</kbd> sheet, promotes a box with <kbd>p</kbd>, creates one from a template and starts it, runs an upgrade, answers Cancel to the delete and stop-all questions, and ends in the bar popup. The first start really takes about 50 seconds while distrobox sets the box up; that stretch is shown 8&times; faster.</figcaption>
+  <figcaption>The whole thing in about two minutes, all from the keyboard. It moves, filters and opens the <kbd>?</kbd> sheet, promotes a box with <kbd>p</kbd>, creates an Ubuntu box and starts it, runs an upgrade, answers Cancel to the delete and stop-all questions, and ends in the bar popup. The two waits are sped up: the first start took three minutes in this small virtual machine and is shown 22&times; faster, the upgrade 8&times;.</figcaption>
 </figure>
 
 ## Who it is for
@@ -60,39 +60,44 @@ accent colour when something does, and red when a box has failed.
   code.
 
 <figure class="shot">
-  <img src="img/popup.png" alt="The bar popup listing five boxes" loading="lazy">
-  <figcaption>The popup under the glyph. One box runs. One failed, from a real <code>--init</code> on an image without systemd, and one has never been started. The last two are the machine's own stopped boxes. Names sort without regard to case.</figcaption>
+  <img src="img/popup.png" alt="The bar popup listing three boxes with their distro logos" loading="lazy">
+  <figcaption>The popup under the glyph. One box runs, one failed, from a real <code>--init</code> on an image without systemd, and one has never been started.</figcaption>
 </figure>
 
 **A form knows every `distrobox create` flag.**
 - It asks for a name and a distro, and says which image the box is made from and
   whose home directory it gets. With no boxes yet, the list offers Fedora, Ubuntu,
   Debian and Arch as buttons.
-- The rest sit behind **Advanced**: image, pull, home, extra packages, init, NVIDIA, hostname, clone, volumes, engine flags, init and
-  pre-init hooks, platform, the six `--unshare-*` switches, and `--no-entry`.
+- The rest sit behind **Advanced**: image, pull, home, extra packages, init, NVIDIA,
+  hostname, clone, volumes, engine flags, init and pre-init hooks, platform, the six
+  `--unshare-*` switches, and `--no-entry`.
 - The image field has a list of toolbox images that resolve on nixarchy.
 - A mistake is flagged under the field before anything runs.
 
 <div class="shot-pair">
 <figure class="shot">
-  <img src="img/form.png" alt="The create form" loading="lazy">
-  <figcaption><kbd>c</kbd> opens the form. <kbd>tab</kbd> moves between fields, and <kbd>space</kbd> flips a switch.</figcaption>
+  <img src="img/empty.png" alt="The empty list with buttons for Fedora, Ubuntu, Debian and Arch" loading="lazy">
+  <figcaption>No boxes yet: pick a distro with the mouse, or with <kbd>1</kbd> to <kbd>4</kbd>.</figcaption>
 </figure>
 <figure class="shot">
-  <img src="img/image-list.png" alt="The image list under the image field" loading="lazy">
-  <figcaption><kbd>↓</kbd> on Image opens the list of fully qualified images. <kbd>enter</kbd> picks one.</figcaption>
+  <img src="img/form.png" alt="The create form: a name, a distro, and the image and home the box gets" loading="lazy">
+  <figcaption><kbd>c</kbd> opens the form. The line under the distro names the image and the box's home. <kbd>enter</kbd> creates it.</figcaption>
 </figure>
 </div>
 <div class="shot-pair">
 <figure class="shot">
-  <img src="img/form-advanced.png" alt="The Advanced section of the form" loading="lazy">
-  <figcaption>Advanced: volumes, engine flags, hooks, platform and the unshare switches. Each hook field says which characters it cannot hold, and why is <a href="#why-it-is-built-this-way">below</a>.</figcaption>
+  <img src="img/image-list.png" alt="The image list under the image field" loading="lazy">
+  <figcaption><kbd>↓</kbd> on Image opens the list of fully qualified images. <kbd>enter</kbd> picks one.</figcaption>
 </figure>
+<figure class="shot">
+  <img src="img/form-advanced.png" alt="The Advanced section of the form" loading="lazy">
+  <figcaption>Further down in Advanced: volumes, engine flags, hooks, platform and the unshare switches. Each hook field says which characters it cannot hold, and why is <a href="#why-it-is-built-this-way">below</a>.</figcaption>
+</figure>
+</div>
 <figure class="shot">
   <img src="img/form-error.png" alt="An invalid name, flagged under the field" loading="lazy">
   <figcaption>A name with a space is flagged under the field, and nothing runs.</figcaption>
 </figure>
-</div>
 
 **Your own templates** come from a `distrobox assemble` file,
 `~/.config/distrobox/boxes.ini`. Each section appears under **Distro**, marked
@@ -105,8 +110,8 @@ it says why. The plugin reads the file itself and never runs assemble.
 </figure>
 
 **Long jobs show what they are doing.** Create and upgrade show the current step
-and the elapsed time, and <kbd>l</kbd> shows the full log. <kbd>esc</kbd> goes back to the list while the job keeps running, and
-<kbd>o</kbd> brings it back. <kbd>U</kbd> upgrades every box, one at a time,
+and the elapsed time, and <kbd>l</kbd> shows the full log. <kbd>esc</kbd> goes back
+to the list while the job keeps running, and <kbd>o</kbd> brings it back. <kbd>U</kbd> upgrades every box, one at a time,
 and a box that fails does not stop the rest.
 
 <figure class="shot">
@@ -114,13 +119,19 @@ and a box that fails does not stop the rest.
     <source src="img/rec-create.webm" type="video/webm">
     <source src="img/rec-create.mp4" type="video/mp4">
   </video>
-  <figcaption>Creating a box: <kbd>c</kbd>, a name, the Ubuntu template, <kbd>enter</kbd>. The create streams into the panel, and <kbd>esc</kbd> goes back to the list, where the new box is waiting.</figcaption>
+  <figcaption>Creating a box: <kbd>c</kbd>, a name, the Ubuntu template, <kbd>enter</kbd>. The panel shows each step, <kbd>l</kbd> shows the full log, and <kbd>esc</kbd> goes back to the list, where the new box is waiting.</figcaption>
 </figure>
 
+<div class="shot-pair">
 <figure class="shot">
-  <img src="img/log.png" alt="An upgrade's log in the panel" loading="lazy">
-  <figcaption><kbd>g</kbd> upgraded a box's packages. The log follows the end until you scroll, and ends with the exit status.</figcaption>
+  <img src="img/steps.png" alt="An upgrade showing its current step, the elapsed time and the last line" loading="lazy">
+  <figcaption><kbd>g</kbd> upgrades a box's packages: the step, the time, and the last line.</figcaption>
 </figure>
+<figure class="shot">
+  <img src="img/log.png" alt="The same upgrade's full log" loading="lazy">
+  <figcaption><kbd>l</kbd> shows the log. It follows the end until you scroll, and ends with the exit status.</figcaption>
+</figure>
+</div>
 
 **Keep a box you made by hand.** <kbd>p</kbd> copies a Nix snippet that declares the
 box in your nixarchy flake, and shows it. Paste it and rebuild, and the box is made
@@ -162,7 +173,7 @@ are done.
     <source src="img/rec-start.webm" type="video/webm">
     <source src="img/rec-start.mp4" type="video/mp4">
   </video>
-  <figcaption>A box's first start. <kbd>s</kbd>, and the row says <strong>starting…</strong> while distrobox sets it up. Every other change is locked until it is running.</figcaption>
+  <figcaption>A box's first start. <kbd>s</kbd>, and the row says <strong>starting…</strong> while distrobox sets it up (that wait is shown 22&times; faster). Every other change is locked until it is running.</figcaption>
 </figure>
 <figure class="shot">
   <img src="img/busy.png" alt="A second change refused while an upgrade runs" loading="lazy">
@@ -209,7 +220,7 @@ are done.
   <figcaption>The full-screen menu: moving through the boxes, <kbd>/</kbd> to filter, <kbd>?</kbd> for the keys, and <kbd>p</kbd> for a box's snippet.</figcaption>
 </figure>
 <figure class="shot">
-  <img src="img/omarchy-menu-row.png" alt="The Distrobox row in the Omarchy menu" width="300" loading="lazy">
+  <img src="img/omarchy-menu-row.png" alt="The Distrobox row in the Omarchy menu" width="482" loading="lazy">
   <figcaption>The <strong>Distrobox</strong> row in the Omarchy menu, from <code>share/omarchy-menu.jsonc</code>.</figcaption>
 </figure>
 
@@ -251,7 +262,6 @@ removal. The source is at
 
 ---
 
-*Every image on this page is the real plugin on a real machine, driven from the
-keyboard. It was captured with throwaway `demo-*` boxes, each with its own home,
-which were removed afterwards. Two of the machine's own boxes appear in the list,
-with its owner's permission. They, and the machine's settings, were not changed.*
+*Every image on this page is the real plugin, driven from the keyboard on a real
+nixarchy desktop in a throwaway virtual machine. The `demo-*` boxes are real too, each
+with its own home.*

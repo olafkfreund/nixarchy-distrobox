@@ -7,7 +7,7 @@ form that knows every `distrobox create` flag. Create and upgrade show
 their progress in the panel, so a multi-minute image pull or package upgrade doesn't
 tie up a terminal.
 
-[![A 90-second tour of nixarchy.distrobox: the menu, a create from a template, a first start, an upgrade and the bar popup. Click to watch it on the site.](docs/img/tour.png)](https://olafkfreund.github.io/nixarchy-distrobox/)
+[![A two-minute tour of nixarchy.distrobox: the menu, a new Ubuntu box, a first start, an upgrade and the bar popup. Click to watch it on the site.](docs/img/tour.png)](https://olafkfreund.github.io/nixarchy-distrobox/)
 
 *The tour plays on [the site](https://olafkfreund.github.io/nixarchy-distrobox/).*
 
