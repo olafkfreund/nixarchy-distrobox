@@ -482,7 +482,27 @@ ShellRoot {
     },
     "create-export-ok": function() {
       withExports({ apps: ["viewer", "nope"], bins: ["/usr/bin/env", "/usr/bin/less"] }, function() {
-        exportsEnded(0, "Not exported: t1 has no app nope; " + home + "/.local/bin/less is already there and is not from t1", 2)
+        exportsEnded(1, "Not exported: t1 has no app nope; " + home + "/.local/bin/less is already there and is not from t1", 2)
+      })
+    },
+    // The log must not say done while the exports are still being made.
+    "create-export-cancel-end": function() {
+      withExports({ apps: ["viewer"], bins: [] }, function() {
+        until("the run", 3000, function() { return DistroboxState.stepJob && DistroboxState.stepJob.step === "run" }, function() {
+          after(200, function() {
+            var during = [DistroboxState.streamExit, DistroboxState.logRunning]
+            DistroboxState.cancel()
+            var log = DistroboxState.log
+            if (JSON.stringify(during) !== "[-1,true]" || DistroboxState.logRunning || log[log.length - 1] !== "── cancelled") finish(JSON.stringify([during, log]))
+            else exportsEnded(-1, null, 0)
+          })
+        })
+      })
+    },
+    "export-engine": function() {
+      exportsShown(function() {
+        DistroboxState.settings = { containerManager: "docker" }
+        after(100, function() { finish(DistroboxState.exportList ? "the podman list is still there" : "") })
       })
     },
     "create-export-blank": function() {

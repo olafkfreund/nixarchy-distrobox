@@ -246,6 +246,12 @@ FocusScope {
   }
 
   // L: what the box itself printed, for one that will not start.
+  // The rows are of a box of the other engine.
+  Connections {
+    target: DistroboxState
+    function onEngineChanged() { if (root.mode === "export") root.setMode("list") }
+  }
+
   function showExports(name) {
     if (!DistroboxState.showExports(name)) return
     exportView.start(name)
@@ -647,7 +653,7 @@ FocusScope {
           height: visible ? implicitHeight : 0
           lines: DistroboxState.log
           title: DistroboxState.streamTitle
-          running: DistroboxState.streaming
+          running: DistroboxState.logRunning
           exitCode: DistroboxState.streamExit
           steps: true
           progress: DistroboxState.streamProgress
@@ -876,7 +882,7 @@ FocusScope {
           width: parent.width
           visible: text !== "" && DistroboxState.lastError === "" && root.mode === "list"
           text: {
-            if (DistroboxState.streaming) return DistroboxState.streamProgress + " · " + Model.elapsedText(DistroboxState.streamSeconds) + "   o to watch"
+            if (DistroboxState.logRunning) return DistroboxState.streamProgress + " · " + Model.elapsedText(DistroboxState.streamSeconds) + "   o to watch"
             if (DistroboxState.streamExit >= 0) {
               return DistroboxState.streamTitle + (DistroboxState.streamExit === 0 ? " finished" : " failed") +
                 "   o shows the log"
@@ -884,7 +890,7 @@ FocusScope {
             return ""
           }
           textFormat: Text.PlainText
-          color: DistroboxState.streaming ? Commons.Color.accent : root.dim
+          color: DistroboxState.logRunning ? Commons.Color.accent : root.dim
           font.family: root.fontFamily
           font.pixelSize: root.fontRow
           elide: Text.ElideRight

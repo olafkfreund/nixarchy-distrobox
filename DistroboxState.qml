@@ -125,6 +125,9 @@ Singleton {
   property bool streamGone: false
   readonly property bool streaming: streamProcess.running || streamQueue.length > 0
   property bool streamCancelled: false
+  // A created box is being started and exported from: the log is not done yet.
+  property bool finishing: false
+  readonly property bool logRunning: streaming || finishing
 
   // What the stream is doing, and for how long. The clock ticks only while
   // somebody looks; the time comes from the two ends, so it is right anyway.
@@ -141,7 +144,7 @@ Singleton {
 
   Timer {
     interval: 1000
-    running: root.streaming && root.active
+    running: root.logRunning && root.active
     repeat: true
     triggeredOnStart: true
     onTriggered: root.streamNow = Date.now()
@@ -184,6 +187,7 @@ Singleton {
     root.homes = ({})
     root.formats = ({})
     root.homesKey = ""
+    root.exportList = null
     root.everLoaded = false
     root.endLog("The engine changed; press L again")
     if (root.active || root.background) root.refresh()
@@ -305,6 +309,12 @@ Singleton {
     root.lastError = killTimer.note || target.label + " cancelled"
     root.stepJob = null
     root.stepDone = null
+    if (root.finishing && target.process !== "stream") {
+      root.streamCancelled = true
+      root.streamEnded = Date.now()
+      root.appendLog("── cancelled")
+    }
+    root.finishing = false
     if (target.process === "stream") {
       root.streamCancelled = true
       root.appendLog("── cancelled")
@@ -443,24 +453,40 @@ Singleton {
   function startCreated() {
     var job = root.createExports
     root.createExports = Object.assign({}, job, { starting: true })
+    root.finishing = true
+    root.pendingVerb = "starting"
+    root.pendingName = job.name
     root.appendLog("The box is created. Starting it, to export from it.")
     root.streamGone = false
     root.streamStep = ""
     var argv = Model.startArgv(job.engine, job.name)
-    nextTick(null, argv, function() { root.launch(streamProcess, argv) })
+    nextTick(null, argv, function() {
+      root.pendingVerb = ""
+      root.pendingName = ""
+      root.launch(streamProcess, argv)
+    })
   }
   function exportCreated() {
     var first = Model.exportStart(root.createExports, "template")
     root.createExports = null
-    if (!first) return
+    if (!first) {
+      root.lastError = "Nothing was exported: cannot export to " + root.hostHome
+      root.createFinished(root.lastError)
+      return
+    }
+    root.streamStep = "Exporting…"
     root.pendingVerb = "exporting from"
     root.pendingName = first.job.name
     nextTick(first.job, first.argv, function() {
-      root.runSteps(first, "exporting from", first.job.name, function(end) {
-        root.appendLog(root.lastError || "The exports are made.")
-        root.exportsRead(end)
-      })
+      root.runSteps(first, "exporting from", first.job.name, function(end) { root.exportsRead(end) })
     })
+  }
+  // The last of create, start and export has ended, well or not.
+  function createFinished(error) {
+    root.finishing = false
+    root.streamEnded = Date.now()
+    root.streamExit = error ? 1 : 0
+    root.appendLog(error || "The exports are made.")
   }
 
   // What `E` shows: {name, engine, apps, exports}, or null before the first look.
@@ -779,6 +805,7 @@ Singleton {
         root.stepJob = step.argv ? step.job : null
         if (step.argv) root.queue = [step.argv]
         else root.stepDone = null
+        if (!step.argv && root.finishing) root.createFinished(step.error)
         if (step.error) root.lastError = step.error
         else if (step.stream) convertNow = step
         // An export can end with a reason and with a new list.
@@ -854,10 +881,11 @@ Singleton {
       var refusal = creating && !starting ? Model.createRefusal(root.log) : root.streamGone ? root.streamName + " no longer exists" : ""
       var failed = code !== 0 || refusal !== ""
       if (creating && !starting && !failed && root.createExports) { root.startCreated(); return }
+      if (starting && !failed) { root.exportCreated(); return }
+      root.finishing = false
       root.streamExit = failed && code === 0 ? 1 : code
       root.appendLog("── exit " + code + " · " + (failed ? "failed" : "done"))
       if (starting && failed) root.lastError = root.streamName + " was created but did not start; nothing was exported — o shows the log"
-      else if (starting) root.exportCreated()
       else if (refusal) root.lastError = refusal
       else if (code !== 0) root.lastError = root.streamTitle + " failed (exit " + code + ") — o shows the log"
       else if (creating)

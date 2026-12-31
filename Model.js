@@ -2194,7 +2194,6 @@ function linesByFile(text) {
 function parseApps(text) {
   var files = linesByFile(text)
   var out = []
-  var seen = {}
   Object.keys(files).forEach(function(file) {
     var main = false
     var name = ""
@@ -2204,9 +2203,7 @@ function parseApps(text) {
       else if (main && line.indexOf("Name=") === 0 && !name) name = sanitize(line.substring(5), 64)
       else if (main && /^(NoDisplay|Hidden)=true\s*$/.test(line)) hidden = true
     })
-    // Two files of one name have one place on the desktop.
-    if (!name || hidden || !/\.desktop$/.test(file) || seen[baseName(file)]) return
-    seen[baseName(file)] = true
+    if (!name || hidden || !/\.desktop$/.test(file)) return
     out.push({ file: file, name: name })
   })
   return out.sort(function(a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1 })
@@ -2247,7 +2244,10 @@ function binTarget(hostHome, base) { return hostHome + "/.local/bin/" + base }
 function exportRows(list) {
   if (!list) return []
   var left = list.exports.slice()
-  var rows = list.apps.map(function(app) {
+  // Two files of one name have one place on the desktop.
+  var rows = list.apps.filter(function(app, i, all) {
+    return all.findIndex(function(a) { return baseName(a.file) === baseName(app.file) }) === i
+  }).map(function(app) {
     var done = left.filter(function(e) { return e.kind === "app" && e.source === baseName(app.file) })[0]
     if (done) left.splice(left.indexOf(done), 1)
     return { label: app.name, path: app.file, file: done ? done.file : "" }
@@ -2294,7 +2294,7 @@ function appsStep(job) {
 
 function hostStep(job, step) {
   return { job: Object.assign({}, job, { step: step }),
-    argv: detached(["env", "LC_ALL=C.UTF-8", "find", job.hostHome + "/.local/share/applications", job.hostHome + "/.local/bin", "-maxdepth", "1", "-type", "f",
+    argv: detached(["env", "LC_ALL=C.UTF-8", "find", "-H", job.hostHome + "/.local/share/applications", job.hostHome + "/.local/bin", "-maxdepth", "1", "-type", "f",
       "-exec", "grep", "-IHE", "^(Exec=|Name=|# distrobox_binary$|# name: |[[:space:]]+exec )", "{}", "+"]) }
 }
 
@@ -2310,7 +2310,8 @@ function exportStep(job, code, out, err) {
   function with_(more) { return Object.assign({}, job, more) }
   if (job.step === "apps") {
     if (goneBox(err)) return { error: job.name + " no longer exists" }
-    var bad = findFailed(code, err)
+    // Every launcher has a line that grep finds, so exit 1 has a reason.
+    var bad = findFailed(code, err) || (code !== 0 && !/No such file or directory/.test(err) ? errorText(err) || "exit " + code : "")
     if (bad) return { error: "The apps in " + job.name + " could not be read: " + bad }
     return hostStep(with_({ apps: parseApps(out) }), "host")
   }
@@ -2334,7 +2335,9 @@ function exportStep(job, code, out, err) {
   }
   if (job.step === "free") {
     var target = exportTarget(job, job.items[0])
-    if (code !== 0) return nextExport(with_({ failed: job.failed.concat([target + " is already there and is not from " + job.name]), items: job.items.slice(1) }))
+    if (goneBox(err)) return { error: job.name + " no longer exists" }
+    if (code !== 0 && !(code === 1 && /^(find|bfs): .*No such file or directory/m.test(err))) return { error: target + " could not be checked: " + (errorText(err) || "exit " + code) }
+    if (code === 0) return nextExport(with_({ failed: job.failed.concat([target + " is already there and is not from " + job.name]), items: job.items.slice(1) }))
     return { job: with_({ step: "run" }), argv: exportArgv(job, job.items[0]) }
   }
   if (job.step === "run") {
@@ -2354,12 +2357,18 @@ function notExported(job) {
 // The first item that is not exported yet, or the end.
 function nextExport(job) {
   var items = job.items
-  while (items.length > 0 && exportedAs(job.exports, exportTarget(job, items[0]))) items = items.slice(1)
-  job = Object.assign({}, job, { items: items })
-  if (items.length === 0) return { done: true, job: job, error: job.failed.length > 0 ? "Not exported: " + job.failed.join("; ") : "" }
-  var target = exportTarget(job, items[0])
-  // -L too: a broken link is somebody's file as well.
-  return { job: Object.assign({}, job, { step: "free" }), argv: detached(["test", "!", "-e", target, "-a", "!", "-L", target]) }
+  var failed = job.failed
+  while (items.length > 0) {
+    var there = exportedAs(job.exports, exportTarget(job, items[0]))
+    if (!there) break
+    if (items[0].kind === "bin" && there.source !== items[0].path) failed = failed.concat([there.file + " is already the export of " + there.source])
+    items = items.slice(1)
+  }
+  job = Object.assign({}, job, { items: items, failed: failed })
+  if (items.length === 0) return { done: true, job: job, error: failed.length > 0 ? "Not exported: " + failed.join("; ") : "" }
+  // Asked in the box, which can have something else mounted there. Not
+  // followed: a broken link is somebody's file as well.
+  return { job: Object.assign({}, job, { step: "free" }), argv: inBox(job, ["find", exportTarget(job, items[0]), "-maxdepth", "0"]) }
 }
 
 // By find, so that it runs on this file or not at all: the exporter takes a
@@ -2367,7 +2376,7 @@ function nextExport(job) {
 function exportArgv(job, item) {
   return inBox(job, ["find", "-L", item.path, "-maxdepth", "0", "-type", "f"].concat(
     item.kind === "app" ? ["-exec", "distrobox-export", "--app", "{}", ";"]
-      : ["-perm", "-100", "-exec", "distrobox-export", "--export-path", job.hostHome + "/.local/bin", "--bin", "{}", ";"]))
+      : ["-executable", "-exec", "distrobox-export", "--export-path", job.hostHome + "/.local/bin", "--bin", "{}", ";"]))
 }
 
 // A template's names as items. Exactly, by file name or by Name.

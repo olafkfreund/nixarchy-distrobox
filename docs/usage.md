@@ -240,8 +240,16 @@ stopped. Its apps are listed by name, and what is exported already is marked.
 
 Nothing of yours is written over: if a file with that name is there already and is
 not an export of this box, the export is refused. Taking one back deletes only a
-file that is still this box's export at that moment. An app's icon stays in
-`~/.local/share/icons`.
+file that is still this box's export at that moment.
+
+The files are written by distrobox itself, which has two effects:
+
+- It copies an app's icons to `~/.local/share/icons`. They stay there when the
+  export is taken back, and in rare cases one can replace an icon file of the same
+  name.
+- An exported app or program starts its box without the plugin. On a desktop that
+  hands `NOTIFY_SOCKET` to its apps, stopping a box that was started that way can
+  end your session. Start the box from the plugin first.
 
 Only apps with a launcher that is meant to be shown are listed, and only paths made
 of letters, digits and `. _ + @ -` can be exported. For services and other

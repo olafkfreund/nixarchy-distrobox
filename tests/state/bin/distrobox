@@ -40,7 +40,9 @@ if [[ $SCENARIO == *export-* && "$*" == "enter --name t1 -T -- env LC_ALL=C.UTF-
     echo "find: '/usr/local/share/applications': No such file or directory" >&2
     exit 1 ;;
   esac
-  [ "$SCENARIO" = export-cancel ] && sleep 5
+  # Is the target free? It is one of the host's.
+  if [[ "$2" == "$HOME/"* ]]; then exec "$@"; fi
+  [[ "$SCENARIO" == export-cancel || "$SCENARIO" == create-export-cancel-end ]] && sleep 5
   src=$3
   shift 3
   exec find -L "$BOX_ROOT$src" "$@"

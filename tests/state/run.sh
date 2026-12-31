@@ -24,7 +24,7 @@ if [ ${#scenarios[@]} -eq 0 ]; then
     convert-ok convert-own-home convert-changed convert-declined convert-fail convert-remade convert-unknown
     convert-cancel convert-cancel-check
     export-show export-app export-bin export-taken export-link export-swap export-gone export-cancel
-    create-export-ok create-export-refused create-export-cancel create-export-cancel-start create-export-nostart create-export-blank)
+    create-export-ok create-export-refused create-export-cancel create-export-cancel-start create-export-nostart create-export-blank create-export-cancel-end export-engine)
 fi
 
 mkdir -p "$work/config" "$work/run"
@@ -109,6 +109,7 @@ for scenario in "${scenarios[@]}"; do
       order=$(grep -oE '^(distrobox (create|enter --name t1 -T -- true)|distrobox-export --[a-z]+)' "$FAKE_LOG" | tr '\n' ';')
       [ "$order" = "distrobox create;distrobox enter --name t1 -T -- true;distrobox-export --app;distrobox-export --export;" ] || problem "order: $order" ;;
     create-export-nostart | create-export-cancel-start) never '^distrobox-export' ;;
+    create-export-cancel-end) ;;
     *) never '^(distrobox enter|distrobox-export)' ;;
     esac
     [ "$(cat "$work/.local/bin/less")" = mine ] || problem "a file of the user's changed"
