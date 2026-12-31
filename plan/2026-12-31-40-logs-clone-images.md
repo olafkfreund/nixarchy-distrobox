@@ -43,10 +43,10 @@ dependencies: []
 ## Design
 
 1. **Step.** The upgrade's own first line is `distrobox: Installing basic packages...`. The setup of a box prints the same words without `distrobox: `, because `distrobox enter` rewrites them. `streamStep` removes that prefix before it looks; it now reads the prefixed line as "Upgrading packages". Both versions print it so (`tests/fixtures/*/upgrade.out`).
-2. **Log.** `Model.logsArgv(engine, fullId)` is `[engine, "logs", "--tail", "400", id]`, null unless `isContainerId`. By ID, so a box made again under the same name cannot be mixed up. A `logsProcess` of its own in State, with the engine it was started for: like listing, it never takes the lock. It has no `dbx()` prefix because it runs the engine, not distrobox, and starts nothing. Both streams go line by line through `stripAnsi` and `capLine` into `boxLog`; at most 400 lines are kept. When it ends: no lines gives "This box has not logged anything", a failure gives the engine's reason. Pressing `l` for another box while one is still being read stops the first; a late line from the old one is dropped.
-   The view reuses the `snippet` mode and its LogView, with the title "log of NAME". It never uses the stream's log.
-   A row that failed also gets a log button, before Delete's gap.
-3. **Clone.** `Model.cloneForm(box, boxes)`: `startForm()` with `clone` set. The form opens with Advanced open, so that the source is visible, and the cursor in the empty name. `C` is free: PanelKeyCatcher takes only lowercase `j`, `k` and both `x`/`X`.
+2. **Log.** `Model.logsArgv(engine, fullId)` is `[engine, "logs", "--tail", "400", id]`, null unless `isContainerId`. By ID, so a box made again under the same name cannot be mixed up. A `logsProcess` of its own in State, with the engine it was started for: like listing, it never takes the lock. It has no `dbx()` prefix because it runs the engine, not distrobox, and starts nothing. Both streams go line by line through `stripAnsi` and `capLine`; the last 400 lines are kept.
+   **Who owns it:** the lines go to the caller, not into the singleton. `readLog(box, done)` calls `done(lines)` once, when the engine exits. The view opens the `snippet` mode at once with "Reading the log…" and gives each request a number; an answer whose number is not the current one is dropped, and leaving the view (back, close, reopen) moves the number on. So a late answer can neither show under another title nor disturb a reopened list. A second request, from either surface, stops the first, whose caller is told "Interrupted by another log; press l again". An engine switch counts as an interruption too. No lines gives "NAME has not logged anything", a failure gives the engine's reason.
+   The title is "log of NAME". The stream's log is never touched. A row that failed also gets a log button, before Delete's gap.
+3. **Clone.** `Model.cloneForm(box, boxes)`: `startForm()` with `clone` and `cloneId` (the full ID) set; cycling with space sets both as well. `validateForm` runs again at submission against the current engine's list, and now refuses a source whose ID is not `cloneId`: "X was replaced since you chose it". An ID belongs to one engine, so this covers an engine switch too. A template's `clone=` names a box and has no ID, as before. The form opens with Advanced open, so that the source is visible, and the cursor in the empty name. `C` is free: PanelKeyCatcher takes only lowercase `j`, `k` and both `x`/`X`.
 4. **Images.** Add the five, drop Ubuntu 22.04. The four distro buttons and templates stay as they are: they say "tested", and the new versions are not.
 
 **Rejected:** following the log live (`logs -f` never ends and needs its own cancel; pressing `l` again reads it afresh); a log for every row as a button (four buttons are already the width of the popup).
@@ -57,10 +57,10 @@ dependencies: []
 
 | Outcome | Proven by | When |
 |---|---|---|
-| O1 the right step | Node test on the real 1.8.2.6 and 2.0.0 upgrade output (the output of a running box is the same without the setup lines) | pre-merge |
-| O2 the log | headless tests: lines shown, empty, failure, engine switched, second box pressed, a stream running | pre-merge |
-| O3 clone | Node test of the form, and of the running box's message | pre-merge |
-| O4 images | each entry's manifest answers 200 and a made-up tag 404 | pre-merge |
+| O1 the right step | Node test on the real 1.8.2.6 and 2.0.0 upgrade output (for a running box, the 1.1.0 recording showed the same marker as its only step line) | pre-merge |
+| O2 the log | headless State tests: lines, empty, failure, engine switched, a second request, a stream running; and the offscreen view driven by keys: `l` on a healthy row, the button on a failed row while a job runs, a late answer after close and reopen | pre-merge |
+| O3 clone | Node tests: the form, a source replaced under the same name, the running box's message; and the offscreen view: `C`, a name, `enter` gives the right create command, and none after a replacement | pre-merge |
+| O4 images | a Node test that names the five; each entry's manifest answers 200 and a made-up tag 404 | pre-merge |
 
 ## Steps
 
@@ -100,3 +100,9 @@ None yet.
 ## Evidence
 
 ## Review triage
+
+- codex-plan r1: 4 findings
+- codex-plan r1 F1 [blocker] a clone can use a replaced box of the same name => fixed (plan/2026-12-31-40-logs-clone-images.md)
+- codex-plan r1 F2 [blocker] a delayed log has no owner => fixed (plan/2026-12-31-40-logs-clone-images.md)
+- codex-plan r1 F3 the checks do not press the keys => fixed (plan/2026-12-31-40-logs-clone-images.md)
+- codex-plan r1 F4 the image check passes without the new images => fixed (plan/2026-12-31-40-logs-clone-images.md)
