@@ -95,13 +95,16 @@ Revert the merge. Nothing is stored.
 
 ## Deviations
 
-None yet.
+- Step 2: the key is `L`, not `l`. The shell's PanelKeyCatcher takes `l` as "move right", so the view never sees it. Found by driving the view with keys.
 
 ## Evidence
 
 - 1 red: `node tests/run.js` → 2 failed: the upgrade's own line read as "Setting up the box", on 1.8.2.6 and 2.0.0
 - 1: `node tests/run.js` → 141 passed, 0 failed
 - O1: `node tests/run.js` → both real upgrade outputs end on "Upgrading packages"
+- 2: `tests/state/run.sh logs-lines logs-empty logs-fail logs-second logs-engine logs-stream` → 6 pass
+- 2: `node tests/run.js` → 142 passed, 0 failed
+- O2: `the offscreen view, driven by keys` → `L` on a healthy row and the button on a failed row during a job both show the log; a late answer after leaving, and after a snippet, is dropped
 
 ## Review triage
 

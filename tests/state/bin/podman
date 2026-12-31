@@ -27,6 +27,7 @@ ps)
   no-late-kill) box slow ;;
   steps-cancel-all) box slow; box y; box z ;;
   gone-*) box gone; box z ;;
+  logs-*) box slow; box z ;;
   *) box shared ;;
   esac
   ;;
@@ -48,6 +49,19 @@ inspect)
     # The same first 12 characters, a different container.
     [ "$SCENARIO" = delete-replaced ] && id="${id:0:12}$(id_of other | cut -c13-)"
     echo "$id"
+    ;;
+  esac
+  ;;
+logs)
+  # logs --tail 400 ID
+  case "$SCENARIO" in
+  logs-empty) ;;
+  logs-fail) echo "Error: no container with that ID" >&2; exit 125 ;;
+  *)
+    # exec: a stopped query must not leave a sleep behind.
+    if [ "$SCENARIO" != logs-stream ] && [ "$4" = "$(id_of slow)" ]; then echo "slow's first line"; exec sleep 5; fi
+    printf 'one \033[31mred\033[0m\n'
+    echo "two" >&2
     ;;
   esac
   ;;

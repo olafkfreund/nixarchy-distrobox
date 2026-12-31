@@ -58,6 +58,11 @@ ShellRoot {
     })
   }
   function pass() { finish("") }
+  function logged(name, good) {
+    listed(function() {
+      DistroboxState.readLog(Model.boxByName(DistroboxState.boxes, name), function(lines) { finish(good(lines) ? "" : "got " + JSON.stringify(lines)) })
+    })
+  }
   function noticed(want) {
     until("the end", 3000, idle, function() {
       after(300, function() { finish(DistroboxState.lastError === want ? "" : "wrong notice: " + DistroboxState.lastError) })
@@ -321,6 +326,48 @@ ShellRoot {
             until("the second kill", 1000, idle, function() {
               finish(DistroboxState.lastError.indexOf("was killed") !== -1 ? "" : "no word of the kill: " + DistroboxState.lastError)
             })
+          })
+        })
+      })
+    },
+
+    "logs-lines": function() { logged("z", function(got) { return got.slice().sort().join("|") === "one red|two" }) },
+    "logs-empty": function() { logged("z", function(got) { return got.join("|") === "z has not logged anything" }) },
+    "logs-fail": function() { logged("z", function(got) { return got.join("|") === "Could not read the log: no container with that ID" }) },
+    // The second request ends the first, and each caller gets only its own answer.
+    "logs-second": function() {
+      listed(function() {
+        var first = []
+        var second = []
+        DistroboxState.readLog(Model.boxByName(DistroboxState.boxes, "slow"), function(lines) { first.push(lines.join("|")) })
+        after(300, function() {
+          DistroboxState.readLog(Model.boxByName(DistroboxState.boxes, "z"), function(lines) { second.push(lines.slice().sort().join("|")) })
+          until("the second log", 2000, function() { return second.length > 0 }, function() {
+            after(200, function() {
+              finish(JSON.stringify([first, second]) === JSON.stringify([["Interrupted by another log; press L again"], ["one red|two"]]) ? "" : "got " + JSON.stringify([first, second]))
+            })
+          })
+        })
+      })
+    },
+    "logs-engine": function() {
+      listed(function() {
+        var got = []
+        DistroboxState.readLog(Model.boxByName(DistroboxState.boxes, "slow"), function(lines) { got.push(lines.join("|")) })
+        after(300, function() {
+          DistroboxState.settings = { containerManager: "docker" }
+          after(300, function() { finish(JSON.stringify(got) === '["The engine changed; press L again"]' ? "" : "got " + JSON.stringify(got)) })
+        })
+      })
+    },
+    // Read-only: a running job neither blocks it nor loses its own log.
+    "logs-stream": function() {
+      listed(function() {
+        DistroboxState.upgrade("slow")
+        until("the upgrade", 2000, function() { return DistroboxState.streaming }, function() {
+          var before = DistroboxState.log.join("|")
+          DistroboxState.readLog(Model.boxByName(DistroboxState.boxes, "slow"), function(lines) {
+            finish(lines.length === 2 && DistroboxState.streaming && DistroboxState.log.join("|") === before ? "" : "got " + JSON.stringify([lines, DistroboxState.streaming, DistroboxState.log]))
           })
         })
       })

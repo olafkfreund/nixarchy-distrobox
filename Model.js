@@ -38,6 +38,7 @@ var SHORTCUTS = [
   { group: "Box", keys: "s", text: "Start it (waits for its setup) or stop it" },
   { group: "Box", keys: "r", text: "Restart it" },
   { group: "Box", keys: "g", text: "Upgrade its packages, with the log in the panel" },
+  { group: "Box", keys: "L", text: "Show the engine's log of it, for a box that will not start" },
   { group: "Box", keys: "x", text: "Delete it (its home directory is kept)" },
   { group: "Box", keys: "y", text: "Copy its name" },
   { group: "Box", keys: "p", text: "Copy a Nix snippet that declares it in nixarchy" },
@@ -808,6 +809,17 @@ function inspectHomesArgv(engine, names) {
   return [engineFor(engine), "inspect", "--type", "container", "--format", HOME_FORMAT].concat(names)
 }
 
+// By ID: a box made again under the same name has another log.
+function logsArgv(engine, id) {
+  return isContainerId(id) ? [engineFor(engine), "logs", "--tail", "400", id] : null
+}
+
+// What `l` shows once the engine has answered.
+function logResult(lines, code, name) {
+  if (code !== 0) return ["Could not read the log: " + (errorText((lines || []).join("\n")) || "exit " + code)]
+  return lines && lines.length > 0 ? lines : [name + " has not logged anything"]
+}
+
 // Runs inside a terminal. distrobox enter waits for the box's first-run setup
 // itself, so a freshly created box can be entered straight away.
 function enterArgv(engine, name) {
@@ -942,6 +954,8 @@ function actionsFor(row, lock) {
     out.push(action("start", Glyph.play, row.failing ? "Try again  (s)" : "Start  (s)", false, free))
   }
   out.push(action("upgrade", Glyph.upgrade, "Upgrade packages  (g)", false, free))
+  // Read-only, so the lock does not matter.
+  if (row.failing) out.push(action("log", Glyph.logs, "Why it failed: its log  (L)", false, true))
   // apart: drawn away from the rest, so a slip does not land on it.
   out.push(Object.assign(action("remove", Glyph.remove, "Delete  (x)", true, free), { apart: true }))
   return out
