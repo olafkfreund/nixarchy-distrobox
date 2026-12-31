@@ -8,7 +8,14 @@ layout: home
 behind a key, and a new one is a form away.
 
 <figure class="shot">
-  <video controls autoplay muted loop playsinline preload="metadata" poster="img/tour.png" aria-label="Recording of a tour of every feature, in the full-screen menu and the bar popup">
+  <video controls autoplay muted loop playsinline preload="metadata" aria-label="Recording of creating, starting, exporting from and deleting boxes, with captions">
+    <source src="img/showcase.mp4" type="video/mp4">
+  </video>
+  <figcaption>One real take in under a minute. The number in the corner is the playback speed. It makes an Ubuntu box, starts it, puts a Fedora box's calculator in the normal launcher and opens it, then deletes the Ubuntu box with its home.</figcaption>
+</figure>
+
+<figure class="shot">
+  <video controls muted playsinline preload="none" poster="img/tour.png" aria-label="Recording of a tour of every feature, in the full-screen menu and the bar popup">
     <source src="img/rec-tour.webm" type="video/webm">
     <source src="img/rec-tour.mp4" type="video/mp4">
   </video>
