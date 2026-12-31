@@ -23,8 +23,8 @@ idle() {
 # The box the tour made, not only an exit code: image and home as asked.
 made() {
   local got
-  got=$(podman inspect -f '{{.ImageName}} {{range .Config.Env}}{{println .}}{{end}}' "$1" 2>&1)
-  case $got in "$2 "*"HOME=$HOME/.local/share/distrobox/$1"*) return ;; esac
+  got=$(podman inspect -f '{{println .ImageName}}{{range .Config.Env}}{{println .}}{{end}}' "$1" 2>&1)
+  [ "${got%%$'\n'*}" = "$2" ] && grep -qxF "HOME=$HOME/.local/share/distrobox/$1" <<<"$got" && return
   echo "tour: $1 was not made as asked: $got" >&2
   exit 5
 }

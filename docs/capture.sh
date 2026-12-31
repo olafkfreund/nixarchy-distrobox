@@ -40,7 +40,8 @@ panel_boxes=(demo-new)
 saved=("$HOME/.config/omarchy/shell.json" "$HOME/.config/omarchy/extensions/omarchy-menu.jsonc")
 tpl_dir="$HOME/.config/distrobox"
 tpl="$tpl_dir/boxes.ini"
-run_dir="${XDG_RUNTIME_DIR:-/tmp}/nixarchy-distrobox-capture"
+# Not the runtime directory: this must survive the logout desktop_safe asks for.
+run_dir="${XDG_STATE_HOME:-$HOME/.local/state}/nixarchy-distrobox-capture"
 # One line per created thing, "kind name", read back by --teardown.
 state="$run_dir/state"
 
@@ -82,6 +83,7 @@ create() { # create <name> <image> [extra distrobox create flags...]
 }
 
 setup() {
+  [ ! -e "$state" ] || { echo "refusing: an earlier setup was not torn down; run --teardown first" >&2; exit 1; }
   mkdir -p "$run_dir"
   refuse_collisions
   : >"$state"
@@ -126,15 +128,22 @@ INI
   dbx enter --name demo-broken -T -- true </dev/null >/dev/null 2>&1 || true
 }
 
+# Only podman's own "no such container" (1): any other status is an engine error.
+gone() {
+  local rc=0
+  podman container exists "$1" || rc=$?
+  [ "$rc" = 1 ]
+}
+
 teardown() {
   [ -f "$state" ] || { echo "nothing recorded; nothing to remove"; return; }
   desktop_safe
   local kind rest left=0
   while read -r kind rest; do
     [ "$kind" = box ] || continue
-    if podman container exists "$rest"; then dbx rm --force "$rest" >/dev/null 2>&1 || true; fi
+    gone "$rest" || dbx rm --force "$rest" >/dev/null 2>&1 || true
     # Not the exit code: distrobox 2.0 exits 0 on a failed delete.
-    if podman container exists "$rest"; then echo "still there: box $rest" >&2; left=1; fi
+    gone "$rest" || { echo "still there, or podman cannot tell: box $rest" >&2; left=1; }
   done <"$state"
   # Keep the record, so that a second --teardown can finish the job.
   [ "$left" = 0 ] || exit 1
@@ -183,7 +192,8 @@ tour() {
   bash "$(dirname "$0")/tour.sh" || rc=$? # stop the recorder whatever happens
   sleep 1
   kill -INT "$rec"
-  wait "$rec" || true
+  # 130 is the interrupt itself; anything else means the file was not finished.
+  wait "$rec" || [ $? = 130 ] || { echo "the recorder failed" >&2; [ "$rc" != 0 ] || rc=1; }
   echo "  $out (tour exit $rc)"
   return "$rc"
 }
