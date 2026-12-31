@@ -73,7 +73,7 @@ The same list is on the `?` sheet inside the panel (`Model.SHORTCUTS`).
 | `s` | Start it (waits for its setup) or stop it |
 | `r` | Restart it |
 | `g` | Upgrade its packages, with the log in the panel |
-| `x` | Delete it (its home directory is kept) |
+| `x` | Delete it (its home directory is kept, unless you choose otherwise) |
 | `y` | Copy its name |
 | `p` | Copy a Nix snippet that declares it in nixarchy |
 | `L` | Show the engine's log of it, for a box that will not start |

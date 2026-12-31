@@ -280,6 +280,25 @@ Only the box in the question is deleted. If a new box took its name while the
 question was open, or the container engine was switched, nothing is deleted and
 the panel says so.
 
+#### Delete its home as well
+
+For a box with a home directory of its own, the question has a third answer,
+**Delete with home**. The plugin then looks up which directory that really is and
+asks again with its full path. **This cannot be undone**, and Cancel is the default
+there too. The box goes first; its home follows only when the engine no longer has
+the box.
+
+It refuses, and says why, when the directory:
+- is your own home or above it, or holds `.config`, `.ssh`, or where distrobox and
+  podman keep their data;
+- is used by another container, or lies in another box's home;
+- has something mounted in it;
+- cannot be checked, or changed after the question.
+
+It looks at the containers of the engine you use. If you have both podman and docker,
+make sure that no box of the other one shares the directory. Files that root made in
+the box may be left over; the message then names the directory.
+
 ## Settings
 
 The bar widget's settings are `refreshIntervalSec`, `showStopped`,

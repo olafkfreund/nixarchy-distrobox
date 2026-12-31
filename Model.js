@@ -39,7 +39,7 @@ var SHORTCUTS = [
   { group: "Box", keys: "r", text: "Restart it" },
   { group: "Box", keys: "g", text: "Upgrade its packages, with the log in the panel" },
   { group: "Box", keys: "L", text: "Show the engine's log of it, for a box that will not start" },
-  { group: "Box", keys: "x", text: "Delete it (its home directory is kept)" },
+  { group: "Box", keys: "x", text: "Delete it (its home directory is kept, unless you choose otherwise)" },
   { group: "Box", keys: "y", text: "Copy its name" },
   { group: "Box", keys: "p", text: "Copy a Nix snippet that declares it in nixarchy" },
   { group: "Box", keys: "C", text: "Clone it, when it is stopped: opens the form with it filled in" },
@@ -873,8 +873,8 @@ function sameContainer(output, id) {
   return trim(id) !== "" && trim(output) === trim(id)
 }
 
-// --force already makes distrobox rm non-interactive. No --rm-home: the box's
-// home directory is kept, and the confirm dialog says so.
+// --force already makes distrobox rm non-interactive. No --rm-home: 1.8 ignores
+// it, and 2.0 checks too little before it deletes. See homeStep.
 function removeArgv(engine, name) {
   if (!isBoxName(name)) return null
   return detached(dbx(engine).concat(["distrobox", "rm", "--force", name]))
