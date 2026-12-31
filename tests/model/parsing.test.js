@@ -59,13 +59,14 @@ test("normalizeBoxes drops rows whose id or name cannot reach argv", () => {
   eq(Model.boxNames(list), ["fedora"])
 })
 
-test("parseHomes reads id<TAB>HOME lines", () => {
+test("parseHomes reads id<TAB>HOME<TAB>label lines", () => {
   const a = "a1".repeat(32), b = "b2".repeat(32), c = "c3".repeat(32)
-  const raw = a + "\t/home/user/.local/share/distrobox/Fedora\n" + b + "\t/home/user\n" + c + "\t\nno-tab-line\nbad id\t/x\n"
+  const raw = a + "\t/home/user/.local/share/distrobox/Fedora\t2\n" + b + "\t/home/user\t\n" + c + "\t\t1\nno-tab-line\nbad id\t/x\t2\n"
   eq(Model.parseHomes(raw), {
     [a]: "/home/user/.local/share/distrobox/Fedora",
     [b]: "/home/user"
   })
+  eq(Model.parseFormats(raw), { [a]: "2", [b]: "", [c]: "1" })
 })
 
 test("homeLabel shortens paths under the host home only", () => {

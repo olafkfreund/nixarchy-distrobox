@@ -189,6 +189,10 @@ function streamStep(line) {
   var text = trim(line).replace(/^distrobox: /, "")
   if (/^Trying to pull /.test(text) || /^\S+: Pulling from /.test(text)) return "Downloading the image"
   if (/^Creating '.*' using image /.test(text)) return "Creating the box"
+  if (/^Stopping '.*'\.\.\.$/.test(text)) return "Stopping the box"
+  if (/^Committing container '.*' to image /.test(text)) return "Saving it as an image"
+  if (/^Removing old container '/.test(text)) return "Removing the old box"
+  if (/^Recreating container '/.test(text)) return "Making it again"
   if (/^Upgrading [A-Za-z0-9_.-]+\.\.\.$/.test(text) || /^Container Setup Complete!$/.test(text)) return "Upgrading packages"
   var setup = text.match(/^([^().]+)\.\.\.(?:\s*\[ OK \])?$/)
   if (!setup) return ""
@@ -257,7 +261,7 @@ var BOX_FORMAT = '{"ID":{{json .ID}},"Names":{{json .Names}},"Image":{{json .Ima
 
 // One line per box: its full ID, a tab, and the HOME distrobox gave it. Read the
 // same way distrobox-rm reads it, from the container's environment.
-var HOME_FORMAT = '{{.Id}}\t{{range .Config.Env}}{{if and (ge (len .) 5) (eq (slice . 0 5) "HOME=")}}{{slice . 5}}{{end}}{{end}}'
+var HOME_FORMAT = '{{.Id}}\t{{range .Config.Env}}{{if and (ge (len .) 5) (eq (slice . 0 5) "HOME=")}}{{slice . 5}}{{end}}{{end}}\t{{index .Config.Labels "distrobox.version"}}'
 
 function parseJsonLines(raw) {
   var lines = String(raw || "").split("\n")
@@ -274,16 +278,34 @@ function parseJsonLines(raw) {
 }
 
 function parseHomes(raw) {
+  return parseHomeColumn(raw, 1)
+}
+
+// The distrobox.version label by ID; "" when the box has none.
+function parseFormats(raw) {
+  return parseHomeColumn(raw, 2)
+}
+
+function parseHomeColumn(raw, column) {
   var out = {}
-  var lines = String(raw || "").split("\n")
-  for (var i = 0; i < lines.length; i++) {
-    var tab = lines[i].indexOf("\t")
-    if (tab === -1) continue
-    var id = trim(lines[i].substring(0, tab))
-    var home = trim(lines[i].substring(tab + 1))
-    if (isContainerId(id) && home) out[id] = home
-  }
+  String(raw || "").split("\n").forEach(function(line) {
+    var cells = line.split("\t")
+    var id = trim(cells[0])
+    if (cells.length !== 3 || !isContainerId(id)) return
+    var value = trim(cells[column])
+    if (value || column === 2) out[id] = value
+  })
   return out
+}
+
+// distrobox's own rule: a missing label, or one below 2, is the older format.
+function isOldFormat(label) {
+  return !(/^\d+$/.test(label) && Number(label) >= 2)
+}
+
+function canConvert(version) {
+  var major = /^(\d+)\./.exec(version || "")
+  return !!major && Number(major[1]) >= 2
 }
 
 function homeLabel(home, hostHome) {
@@ -362,7 +384,8 @@ function isStopCode(code) {
   return STOP_CODES.indexOf(code) !== -1
 }
 
-function normalizeBox(raw, homes, hostHome) {
+// formats: only on a distrobox that can convert; see parseFormats.
+function normalizeBox(raw, homes, hostHome, formats) {
   var name = normalizeName(raw && raw.Names)
   var state = trim(raw && raw.State).toLowerCase()
   var status = sanitize(raw && raw.Status, 64)
@@ -385,17 +408,18 @@ function normalizeBox(raw, homes, hostHome) {
     failing: state !== "running" && code > 0 && !isStopCode(code),
     home: home,
     homeLabel: homeLabel(home, hostHome),
+    old: !!formats && formats[fullId] !== undefined && isOldFormat(formats[fullId]),
     search: (name + " " + image).toLowerCase()
   }
 }
 
 // A row whose id or name would not survive an argv slot is not a box we can
 // act on, so it never reaches the list.
-function normalizeBoxes(rawList, homes, hostHome) {
+function normalizeBoxes(rawList, homes, hostHome, formats) {
   var out = []
   var list = rawList || []
   for (var i = 0; i < list.length; i++) {
-    var box = normalizeBox(list[i], homes, hostHome)
+    var box = normalizeBox(list[i], homes, hostHome, formats)
     if (isContainerId(box.id) && isBoxName(box.name)) out.push(box)
   }
   return out
@@ -490,7 +514,7 @@ function rowsFor(boxes) {
       glyph: distro.glyph,
       subtitle: join([distro.label, usual ? "" : box.homeLabel]),
       // The home first: a narrow popup cuts the end off.
-      detail: join([box.homeLabel || "home unknown", box.shortImage]),
+      detail: join([box.old ? "older format, M converts it" : "", box.homeLabel || "home unknown", box.shortImage]),
       status: statusText(box),
       image: box.image,
       home: box.home,
@@ -1040,9 +1064,16 @@ function homeStart(job, phase) {
   if (!job || !isContainerId(job.id) || !isBoxName(job.name) || !isPlainPath(job.hostHome) || job.hostHome === "/") return null
   if (phase !== "ask" && !(isPlainPath(job.path) && job.ident)) return null
   // The paths an engine reports are its own machine's.
-  var argv = engineFor(job.engine) === "docker" ? ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]
-    : ["podman", "info", "--format", "{{.Host.ServiceIsRemote}}"]
-  return { job: Object.assign({}, job, { phase: phase, step: "local" }), argv: detached(argv) }
+  return { job: Object.assign({}, job, { phase: phase, step: "local" }), argv: localArgv(job.engine) }
+}
+
+function localArgv(engine) {
+  return detached(engineFor(engine) === "docker" ? ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]
+    : ["podman", "info", "--format", "{{.Host.ServiceIsRemote}}"])
+}
+
+function isLocal(engine, answer) {
+  return engineFor(engine) === "docker" ? /^unix:\/\/\/\S+$/.test(trim(answer)) : trim(answer) === "false"
 }
 
 function homeStep(job, code, out, err) {
@@ -1064,7 +1095,7 @@ function homeStep(job, code, out, err) {
   if (code !== 0) return fail(kept + (job.step === "stat" ? "there is no directory " + job.survey.path : errorText(err) || job.step + " failed"))
 
   if (job.step === "local") {
-    if (engine === "docker" ? !/^unix:\/\/\/\S+$/.test(trim(text)) : trim(text) !== "false") return fail(kept + engine + " runs on another machine")
+    if (!isLocal(engine, text)) return fail(kept + engine + " runs on another machine")
     return next("list", [engine, "ps", "-a", "--no-trunc", "--format", "{{.ID}}"])
   }
 
@@ -1961,4 +1992,135 @@ function applyFileTemplate(form, entry) {
   var typed = trim(form && form.name)
   if (typed) next.name = typed
   return next
+}
+
+// ------------------------------------------ converting a box to distrobox 2.0
+
+// `distrobox migrate` deletes the box before it makes the new one, and 2.0.0
+// fails or drops settings for some boxes without a word. So only a box whose
+// every mount is known to come back the same gets that far.
+
+var CONVERT_FORMAT = '{"id":"{{.Id}}","name":{{json .Name}},"label":{{json (index .Config.Labels "distrobox.version")}},"autoRemove":{{json .HostConfig.AutoRemove}},"hostname":{{json .Config.Hostname}},'
+  + '"env":[{{range .Config.Env}}{{if or (and (ge (len .) 5) (eq (slice . 0 5) "HOME=")) (and (ge (len .) 9) (eq (slice . 0 9) "HOSTNAME="))}}{{json .}},{{end}}{{end}}""],"mounts":{{json .Mounts}}}'
+
+function convertMessage(name) {
+  return "Convert “" + name + "” to distrobox 2.0?\n\nIt is stopped, saved as an image, deleted, and made again from that image. "
+    + "Extra engine flags, such as memory limits, and the platform are not kept."
+}
+
+function convertArgv(engine, name) {
+  if (!isBoxName(name)) return null
+  return detached(dbx(engine).concat(["distrobox", "migrate", "--yes", name]))
+}
+
+// job: {id, name, engine, hostHome}. phase: "ask" before the question, "go" after the yes.
+function convertStart(job, phase) {
+  if (!job || !isContainerId(job.id) || !isBoxName(job.name) || !isPlainPath(job.hostHome) || job.hostHome === "/") return null
+  if (phase !== "ask" && !job.mounts) return null
+  return { job: Object.assign({}, job, { kind: "convert", phase: phase, step: "local" }), argv: localArgv(job.engine) }
+}
+
+// {argv, job}: run that next. {done, job}: ask. {stream, job}: convert. {error}.
+function convertStep(job, code, out, err) {
+  if (job.step === "after") return { error: convertEnd(job, code, out) }
+  var kept = job.name + " cannot be converted: "
+  if (code !== 0) return { error: kept + (errorText(err) || "it could not be read") }
+  if (job.step === "local") {
+    if (!isLocal(job.engine, out)) return { error: kept + engineFor(job.engine) + " runs on another machine" }
+    return { job: Object.assign({}, job, { step: "inspect" }),
+      argv: detached([engineFor(job.engine), "inspect", "--type", "container", "--format", CONVERT_FORMAT, job.id]) }
+  }
+  var box = null
+  try { box = JSON.parse(out) } catch (e) {}
+  var why = convertRefusal(box, job)
+  if (why) return { error: kept + why }
+  var mounts = box.mounts.map(function(m) { return JSON.stringify([m.Type, m.Name || "", m.Source, m.Destination, m.RW]) }).sort().join("\n")
+  if (job.phase === "ask") return { done: true, job: Object.assign({}, job, { mounts: mounts }) }
+  if (mounts !== job.mounts) return { error: kept + "it changed since you were asked" }
+  return { stream: convertArgv(job.engine, job.name), job: Object.assign({}, job, { step: "stream", image: "", removing: false, converted: false }) }
+}
+
+// Why this box must not go through `distrobox migrate`, or "".
+function convertRefusal(box, job) {
+  var sound = box && box.id === job.id && typeof box.name === "string" && typeof box.label === "string" && typeof box.autoRemove === "boolean"
+    && typeof box.hostname === "string" && Array.isArray(box.env) && Array.isArray(box.mounts)
+    && box.mounts.every(function(m) { return m && ["Type", "Source", "Destination"].every(function(k) { return typeof m[k] === "string" }) })
+  if (!sound) return "its settings could not be read"
+  if (box.name.replace(/^\//, "") !== job.name) return "it was renamed or replaced"
+  if (!isOldFormat(box.label)) return "it already has the new format"
+  function env(key) {
+    return box.env.filter(function(e) { return e.indexOf(key + "=") === 0 }).map(function(e) { return e.substring(key.length + 1) }).pop()
+  }
+  if (env("HOME") !== job.hostHome) return "it has a home of its own, and distrobox 2.0 deletes such a box without making it again"
+  if (box.autoRemove) return "it is deleted as soon as it stops"
+  if (env("HOSTNAME") !== box.hostname) return "its hostname " + box.hostname + " would be lost"
+  for (var i = 0; i < box.mounts.length; i++) {
+    var why = mountRefusal(box.mounts[i], job.hostHome)
+    if (why) return why
+  }
+  return ""
+}
+
+// Why this mount would not come back the same, or "".
+function mountRefusal(m, hostHome) {
+  var to = m.Destination.replace(/(.)\/+$/, "$1")
+  var from = m.Source.replace(/(.)\/+$/, "$1")
+  if (m.Type === "tmpfs" && ["/run", "/run/lock", "/var/lib/journal"].indexOf(to) !== -1) return ""
+  if (m.Type === "volume") {
+    // Every 1.8 box has these. They hold nothing, and no name says so.
+    var own = ["/dev/pts", "/var/log/journal", "/sys/fs/selinux"].indexOf(to) !== -1 && /^[0-9a-f]{64}$/.test(m.Name || "")
+    return own ? "" : "its volume at " + to + " would be deleted"
+  }
+  if (m.Type !== "bind" || !isPlainPath(from) || !isPlainPath(to)) return "its mount at " + to + " is of an unknown kind"
+  // What distrobox mounts again by itself.
+  if (["/usr/bin/entrypoint", "/usr/bin/distrobox-export", "/usr/bin/distrobox-host-exec"].indexOf(to) !== -1) return ""
+  if (from === to && (["/etc/hosts", "/etc/hostname", "/etc/resolv.conf", "/tmp", "/dev", "/sys", hostHome].indexOf(to) !== -1 || /^\/run\/user\/\d+$/.test(to))) return ""
+  if (from === "/dev/null" && ["/dev/ptmx", "/run/.nopasswd", "/run/.distrobox.rootless"].indexOf(to) !== -1) return ""
+  if (to === "/run/host" + (from === "/" ? "" : from)) return ""
+  // The user's own.
+  if (m.RW !== true) return "its read-only " + to + " would become writable"
+  var dropped = ["/", "/dev", "/dev/null", "/sys", "/tmp"].indexOf(from) !== -1 || holds(hostHome + "/.local/share/distrobox", from)
+    || [hostHome, "/dev", "/run", "/sys", "/tmp", "/var/home", "/var/log/journal", "/etc/hosts", "/etc/hostname", "/etc/resolv.conf"].some(function(p) { return holds(p, to) })
+  return dropped ? "distrobox 2.0 would not keep its mount of " + from + " at " + to : ""
+}
+
+// What the output says so far. Kept outside the log, which drops old lines.
+function convertLine(job, line) {
+  var text = trim(line)
+  var saved = /^Committing container '([^']+)' to image '([^'\s]+)'\.\.\.$/.exec(text)
+  if (saved && saved[1] === job.name) return Object.assign({}, job, { image: saved[2] })
+  if (text === "Removing old container '" + job.name + "'...") return Object.assign({}, job, { removing: true })
+  if (text === "Container '" + job.name + "' migrated successfully.") return Object.assign({}, job, { converted: true })
+  return job
+}
+
+// After anything but success: distrobox says "Removing" before it removes, and
+// nothing between making the new box and the end. So look what is there.
+function convertAfter(job) {
+  return { job: Object.assign({}, job, { step: "after" }),
+    argv: detached([engineFor(job.engine), "ps", "-a", "--no-trunc", "--format", "{{.ID}}\t{{.Names}}"]) }
+}
+
+function convertEnd(job, code, out) {
+  // Before the removal starts the image may be missing or half written.
+  var image = job.removing ? job.image : ""
+  var rows = String(out || "").split("\n").filter(Boolean).map(function(l) { return l.split("\t") })
+  if (code !== 0 || !rows.every(function(r) { return isContainerId(r[0]) && r.length === 2 }))
+    return "It is not known whether " + job.name + " is still there" + (image ? "; its contents are in the image " + image : "")
+  if (rows.some(function(r) { return r[0] === job.id })) return job.name + " was not converted; it is still there"
+  if (rows.some(function(r) { return trim(r[1]) === job.name }))
+    return job.name + " was made again, but converting it did not finish" + (image ? "; its old contents are also in the image " + image : "")
+  return job.name + " was removed but not made again" + (image ? ". Its contents are in the image " + image + ": press c and use it as the image" : "")
+}
+
+// ---------------------------------------- jobs that take one step at a time
+
+function jobStep(job, code, out, err) {
+  return job.kind === "convert" ? convertStep(job, code, out, err) : homeStep(job, code, out, err)
+}
+
+// What K says, by how far the job was.
+function jobCancelled(job) {
+  if (job.kind !== "convert") return homeCancelled(job)
+  return job.step === "after" ? convertEnd(job, 1, "") : "Checking " + job.name + " cancelled; nothing was changed"
 }
