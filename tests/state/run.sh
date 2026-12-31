@@ -23,7 +23,8 @@ if [ ${#scenarios[@]} -eq 0 ]; then
     erase-query erase-shared erase-cancel-check erase-cancel-box erase-cancel-gone erase-kill
     convert-ok convert-own-home convert-changed convert-declined convert-fail convert-remade convert-unknown
     convert-cancel convert-cancel-check
-    export-show export-app export-bin export-taken export-link export-swap export-gone export-cancel)
+    export-show export-app export-bin export-taken export-link export-swap export-gone export-cancel
+    create-export-ok create-export-refused create-export-cancel create-export-cancel-start create-export-nostart create-export-blank)
 fi
 
 mkdir -p "$work/config" "$work/run"
@@ -53,7 +54,7 @@ for scenario in "${scenarios[@]}"; do
   ln -s "$work/run" "$ERASE_HOME/link"
   touch "$work/run/precious"
   if [ "$scenario" = erase-link ]; then rm -rf "$ERASE_HOME"; ln -s "$work" "$ERASE_HOME"; fi
-  if [[ $scenario == export-* ]]; then
+  if [[ $scenario == *export-* ]]; then
     rm -rf "$work/.local" "$BOX_ROOT"
     mkdir -p "$work/.local/bin" "$work/.local/share/applications" "$BOX_ROOT/usr/share/applications" "$BOX_ROOT/usr/bin"
     touch "$BOX_ROOT/usr/share/applications/org.demo.Viewer.desktop" "$BOX_ROOT/usr/bin/plain"
@@ -100,6 +101,17 @@ for scenario in "${scenarios[@]}"; do
   logs-engine)
     # Stopped by the switch, not by the shell's own end: a listing comes after.
     sed -n '/^log stopped/,$p' "$FAKE_LOG" | grep -q '^docker ps' || problem "the old engine's query ran on"
+    ;;
+  create-export-*)
+    ran "distrobox create --yes --name t1 --image quay.io/a/b:1" 1
+    case "$scenario" in
+    create-export-ok)
+      order=$(grep -oE '^(distrobox (create|enter --name t1 -T -- true)|distrobox-export --[a-z]+)' "$FAKE_LOG" | tr '\n' ';')
+      [ "$order" = "distrobox create;distrobox enter --name t1 -T -- true;distrobox-export --app;distrobox-export --export;" ] || problem "order: $order" ;;
+    create-export-nostart | create-export-cancel-start) never '^distrobox-export' ;;
+    *) never '^(distrobox enter|distrobox-export)' ;;
+    esac
+    [ "$(cat "$work/.local/bin/less")" = mine ] || problem "a file of the user's changed"
     ;;
   export-*)
     # Whatever happened, what was there before is still there as it was.

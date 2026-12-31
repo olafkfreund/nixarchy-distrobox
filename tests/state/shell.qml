@@ -73,6 +73,25 @@ ShellRoot {
   readonly property string home: Quickshell.env("HOME")
   readonly property string viewer: "/usr/share/applications/org.demo.Viewer.desktop"
   Process { id: swap; command: ["bash", "-c", "echo mine now > " + t.home + "/.local/bin/env"] }
+  function withExports(exports, next) {
+    listed(function() {
+      after(300, function() {
+        var f = form("")
+        if (exports) f.exports = exports
+        if (!DistroboxState.create(f)) finish(DistroboxState.lastError)
+        else next()
+      })
+    })
+  }
+  // null: the notice does not matter.
+  function exportsEnded(exit, notice, exported) {
+    until("the end", 4000, idle, function() {
+      after(400, function() {
+        var got = [DistroboxState.streamExit, notice === null ? null : DistroboxState.lastError, DistroboxState.exportList ? DistroboxState.exportList.exports.length : 0]
+        finish(JSON.stringify(got) === JSON.stringify([exit, notice, exported]) ? "" : JSON.stringify(got))
+      })
+    })
+  }
   function exportsShown(next) {
     listed(function() {
       DistroboxState.showExports("t1")
@@ -458,6 +477,30 @@ ShellRoot {
         DistroboxState.checkHome(Model.boxByName(DistroboxState.boxes, "dev"), function() { asked += 1 })
         until("the check", 3000, idle, function() {
           after(200, function() { finish(asked === 0 && /is your own home/.test(DistroboxState.lastError) ? "" : "asked " + asked + ", notice: " + DistroboxState.lastError) })
+        })
+      })
+    },
+    "create-export-ok": function() {
+      withExports({ apps: ["viewer", "nope"], bins: ["/usr/bin/env", "/usr/bin/less"] }, function() {
+        exportsEnded(0, "Not exported: t1 has no app nope; " + home + "/.local/bin/less is already there and is not from t1", 2)
+      })
+    },
+    "create-export-blank": function() {
+      withExports(undefined, function() { exportsEnded(0, "", 0) })
+    },
+    "create-export-refused": function() {
+      withExports({ apps: ["viewer"], bins: [] }, function() { exportsEnded(1, "Distrobox named 'v1-a' already exists.", 0) })
+    },
+    "create-export-nostart": function() {
+      withExports({ apps: ["viewer"], bins: [] }, function() { exportsEnded(1, "t1 was created but did not start; nothing was exported — o shows the log", 0) })
+    },
+    "create-export-cancel": function() {
+      withExports({ apps: ["viewer"], bins: [] }, function() { after(500, function() { DistroboxState.cancel(); exportsEnded(-1, null, 0) }) })
+    },
+    "create-export-cancel-start": function() {
+      withExports({ apps: ["viewer"], bins: [] }, function() {
+        until("the start", 3000, function() { return DistroboxState.createExports && DistroboxState.createExports.starting && DistroboxState.streaming }, function() {
+          after(300, function() { DistroboxState.cancel(); exportsEnded(-1, null, 0) })
         })
       })
     },

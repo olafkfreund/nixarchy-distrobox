@@ -1685,6 +1685,8 @@ function applyTemplate(form, id) {
   var t = templateById(id)
   next.clone = ""
   delete next.cloneId
+  // They belong to the template that is left.
+  delete next.exports
   next.homeAuto = !!t
   if (!t) {
     next.template = ""
@@ -1745,8 +1747,9 @@ function formHint(form, hostHome) {
   var from = trim(form.clone) ? "a copy of " + trim(form.clone) : trim(form.image) || "no image"
   var typed = expandHome(trim(form.home), hostHome)
   var home = homeLabel(typed.charAt(0) === "/" ? plainPath(typed) : typed, hostHome)
-  if (home && home !== "~") return join([from, "its own home in " + home])
-  return join([from, form.homeAuto ? "its own home" : "shares your home"])
+  var where = home && home !== "~" ? "its own home in " + home : form.homeAuto ? "its own home" : "shares your home"
+  var wanted = form.exports ? "\nAfter its first start this exports " + form.exports.apps.concat(form.exports.bins).join(", ") : ""
+  return join([from, where]) + wanted
 }
 
 // Init on adds the current template's init packages; Init off removes exactly
@@ -1788,12 +1791,7 @@ var ASSEMBLE_MAX_DEPTH = 8
 var ASSEMBLE_BOOLS = ["init", "pull", "nvidia", "entry", "root", "start_now", "replace",
   "unshare_all", "unshare_devsys", "unshare_groups", "unshare_ipc", "unshare_netns", "unshare_process"]
 var ASSEMBLE_SINGLE = ["image", "clone", "home", "hostname"]
-var ASSEMBLE_CUMULATIVE = ["volume", "additional_packages", "additional_flags", "init_hooks", "pre_init_hooks"]
-var ASSEMBLE_REFUSED = {
-  exported_apps: "exported_apps runs commands inside the box; not supported yet",
-  exported_bins: "exported_bins runs commands inside the box; not supported yet",
-  exported_bins_path: "exported_bins_path belongs to exported_bins; not supported yet"
-}
+var ASSEMBLE_CUMULATIVE = ["volume", "additional_packages", "additional_flags", "init_hooks", "pre_init_hooks", "exported_apps", "exported_bins"]
 
 function stripOneQuotePair(value) {
   var v = String(value)
@@ -1900,6 +1898,11 @@ function joinHooks(parts) {
 
 // A section's resolved lines as a form, with what could not be taken over.
 // {form, refused: [reason], notes: [text]}
+// Each word of the values once.
+function words(values) {
+  return (values || []).join(" ").split(/\s+/).filter(function(w, i, all) { return w !== "" && all.indexOf(w) === i })
+}
+
 function sectionToForm(name, lines) {
   var form = emptyForm()
   form.name = name
@@ -1911,7 +1914,10 @@ function sectionToForm(name, lines) {
   for (var i = 0; i < lines.length; i++) {
     var key = lines[i].key === "volumes" ? "volume" : lines[i].key
     var value = lines[i].value
-    if (ASSEMBLE_REFUSED[key]) { refused.push(ASSEMBLE_REFUSED[key]); continue }
+    if (key === "exported_bins_path") {
+      if (value !== "~/.local/bin") refused.push("exported_bins_path can only be ~/.local/bin")
+      continue
+    }
     if (key === "name") { notes.push("name= is ignored; the section name is the box name"); continue }
     if (ASSEMBLE_CUMULATIVE.indexOf(key) !== -1) {
       if (!cumulative[key]) cumulative[key] = []
@@ -1945,6 +1951,10 @@ function sectionToForm(name, lines) {
   if (cumulative.init_hooks) form.initHooks = joinHooks(cumulative.init_hooks)
   if (cumulative.pre_init_hooks) form.preInitHooks = joinHooks(cumulative.pre_init_hooks)
   if (seen.clone) form.image = ""
+  var apps = words(cumulative.exported_apps)
+  var bins = words(cumulative.exported_bins)
+  bins.forEach(function(path) { if (!isExportPath(path)) refused.push("exported_bins needs full paths in the box, not \"" + path + "\"") })
+  if (apps.length + bins.length > 0) form.exports = { apps: apps, bins: bins }
   return { form: form, refused: refused, notes: notes }
 }
 

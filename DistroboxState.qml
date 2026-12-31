@@ -437,6 +437,32 @@ Singleton {
     })
   }
 
+  // What the template of the box being created wants exported, or null. The box
+  // is started in the same log first; `starting` says that this is running.
+  property var createExports: null
+  function startCreated() {
+    var job = root.createExports
+    root.createExports = Object.assign({}, job, { starting: true })
+    root.appendLog("The box is created. Starting it, to export from it.")
+    root.streamGone = false
+    root.streamStep = ""
+    var argv = Model.startArgv(job.engine, job.name)
+    nextTick(null, argv, function() { root.launch(streamProcess, argv) })
+  }
+  function exportCreated() {
+    var first = Model.exportStart(root.createExports, "template")
+    root.createExports = null
+    if (!first) return
+    root.pendingVerb = "exporting from"
+    root.pendingName = first.job.name
+    nextTick(first.job, first.argv, function() {
+      root.runSteps(first, "exporting from", first.job.name, function(end) {
+        root.appendLog(root.lastError || "The exports are made.")
+        root.exportsRead(end)
+      })
+    })
+  }
+
   // What `E` shows: {name, engine, apps, exports}, or null before the first look.
   property var exportList: null
 
@@ -531,6 +557,7 @@ Singleton {
     root.log = ["$ " + title]
     root.streamGone = false
     root.convertJob = null
+    root.createExports = null
     root.launch(streamProcess, argv)
     return true
   }
@@ -556,7 +583,9 @@ Singleton {
       return false
     }
     var argv = Model.createArgv(form, root.engine, root.boxes, root.hostHome, root.version)
-    return startStream(argv, Model.formSummary(form), form ? String(form.name) : "")
+    if (!startStream(argv, Model.formSummary(form), form ? String(form.name) : "")) return false
+    if (form.exports) root.createExports = { name: String(form.name).trim(), engine: root.engine, hostHome: root.hostHome, wanted: form.exports, starting: false }
+    return true
   }
 
   // One box of an upgrade-all ended: log it, then start the next on the next
@@ -821,11 +850,15 @@ Singleton {
         return
       }
       var creating = root.streamTitle.indexOf("create ") === 0
-      var refusal = creating ? Model.createRefusal(root.log) : root.streamGone ? root.streamName + " no longer exists" : ""
+      var starting = creating && root.createExports !== null && root.createExports.starting
+      var refusal = creating && !starting ? Model.createRefusal(root.log) : root.streamGone ? root.streamName + " no longer exists" : ""
       var failed = code !== 0 || refusal !== ""
+      if (creating && !starting && !failed && root.createExports) { root.startCreated(); return }
       root.streamExit = failed && code === 0 ? 1 : code
       root.appendLog("── exit " + code + " · " + (failed ? "failed" : "done"))
-      if (refusal) root.lastError = refusal
+      if (starting && failed) root.lastError = root.streamName + " was created but did not start; nothing was exported — o shows the log"
+      else if (starting) root.exportCreated()
+      else if (refusal) root.lastError = refusal
       else if (code !== 0) root.lastError = root.streamTitle + " failed (exit " + code + ") — o shows the log"
       else if (creating)
         root.appendLog("The box is created. Its first start (s, or enter) finishes setting it up.")
