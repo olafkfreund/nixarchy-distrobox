@@ -306,7 +306,7 @@ function isOldFormat(label) {
 
 function canConvert(version) {
   var major = /^(\d+)\./.exec(version || "")
-  return !!major && Number(major[1]) >= 2
+  return !!major && major[1] === "2"
 }
 
 function homeLabel(home, hostHome) {
@@ -2001,12 +2001,12 @@ function applyFileTemplate(form, entry) {
 // fails or drops settings for some boxes without a word. So only a box whose
 // every mount is known to come back the same gets that far.
 
-var CONVERT_FORMAT = '{"id":"{{.Id}}","name":{{json .Name}},"label":{{json (index .Config.Labels "distrobox.version")}},"autoRemove":{{json .HostConfig.AutoRemove}},"hostname":{{json .Config.Hostname}},'
+var CONVERT_FORMAT = '{"id":"{{.Id}}","name":{{json .Name}},"label":{{json (index .Config.Labels "distrobox.version")}},"autoRemove":{{json .HostConfig.AutoRemove}},"hostname":{{json .Config.Hostname}},"args":{{json .Args}},'
   + '"env":[{{range .Config.Env}}{{if or (and (ge (len .) 5) (eq (slice . 0 5) "HOME=")) (and (ge (len .) 9) (eq (slice . 0 9) "HOSTNAME="))}}{{json .}},{{end}}{{end}}""],"mounts":{{json .Mounts}}}'
 
 function convertMessage(name) {
   return "Convert “" + name + "” to distrobox 2.0?\n\nIt is stopped, saved as an image, deleted, and made again from that image. "
-    + "Extra engine flags, such as memory limits, and the platform are not kept."
+    + "Extra engine flags, such as memory limits, the platform and the box's own system journal are not kept."
 }
 
 // Why M does nothing on this box, or "".
@@ -2016,9 +2016,15 @@ function convertPointless(box, version, formats) {
   return formats && formats[box.fullId] !== undefined ? box.name + " already has the new format" : "The format of " + box.name + " is not known yet; try again"
 }
 
-function convertArgv(engine, name) {
+function convertArgv(engine, name, hostHome) {
   if (!isBoxName(name)) return null
-  return detached(dbx(engine).concat(["distrobox", "migrate", "--yes", name]))
+  return detached(dbx(engine).concat(["DBX_SCRIPTS_DIR=" + scriptsDir(hostHome), "distrobox", "migrate", "--yes", name]))
+}
+
+// Where 2.0 puts its scripts when its own folder is read-only. migrate leaves
+// out every mount from its scripts folder, so we say which one that is.
+function scriptsDir(hostHome) {
+  return hostHome + "/.local/share/distrobox"
 }
 
 // job: {id, name, engine, hostHome}. phase: "ask" before the question, "go" after the yes.
@@ -2038,20 +2044,29 @@ function convertStep(job, code, out, err) {
     return { job: Object.assign({}, job, { step: "inspect" }),
       argv: detached([engineFor(job.engine), "inspect", "--type", "container", "--format", CONVERT_FORMAT, job.id]) }
   }
+  if (job.step === "sources") return convertChecked(job)
   var box = null
   try { box = JSON.parse(out) } catch (e) {}
   var why = convertRefusal(box, job)
   if (why) return { error: kept + why }
-  var mounts = box.mounts.map(function(m) { return JSON.stringify([m.Type, m.Name || "", m.Source, m.Destination, m.RW]) }).sort().join("\n")
-  if (job.phase === "ask") return { done: true, job: Object.assign({}, job, { mounts: mounts }) }
+  var mounts = box.mounts.map(function(m) { return JSON.stringify([m.Type, m.Name || "", m.Source, m.Destination, m.RW, m.Propagation || ""]) }).sort().join("\n")
+  if (job.phase === "ask") job = Object.assign({}, job, { mounts: mounts })
   if (mounts !== job.mounts) return { error: kept + "it changed since you were asked" }
-  return { stream: convertArgv(job.engine, job.name), job: Object.assign({}, job, { step: "stream", image: "", removing: false, converted: false }) }
+  // The engine makes no box whose directories are gone, and by then the old one is.
+  var sources = box.mounts.filter(function(m) { return !isOwnMount(m, job.hostHome) }).map(function(m) { return m.Source })
+  if (sources.length === 0) return convertChecked(job)
+  return { job: Object.assign({}, job, { step: "sources" }), argv: detached(["stat", "-L", "-c", "%F", "--"].concat(sources)) }
+}
+
+function convertChecked(job) {
+  if (job.phase === "ask") return { done: true, job: job }
+  return { stream: convertArgv(job.engine, job.name, job.hostHome), job: Object.assign({}, job, { step: "stream", image: "", removing: false, converted: false }) }
 }
 
 // Why this box must not go through `distrobox migrate`, or "".
 function convertRefusal(box, job) {
   var sound = box && box.id === job.id && typeof box.name === "string" && typeof box.label === "string" && typeof box.autoRemove === "boolean"
-    && typeof box.hostname === "string" && Array.isArray(box.env) && Array.isArray(box.mounts)
+    && typeof box.hostname === "string" && Array.isArray(box.env) && Array.isArray(box.args) && Array.isArray(box.mounts)
     && box.mounts.every(function(m) { return m && ["Type", "Source", "Destination"].every(function(k) { return typeof m[k] === "string" }) })
   if (!sound) return "its settings could not be read"
   if (box.name.replace(/^\//, "") !== job.name) return "it was renamed or replaced"
@@ -2059,36 +2074,53 @@ function convertRefusal(box, job) {
   function env(key) {
     return box.env.filter(function(e) { return e.indexOf(key + "=") === 0 }).map(function(e) { return e.substring(key.length + 1) }).pop()
   }
-  if (env("HOME") !== job.hostHome) return "it has a home of its own, and distrobox 2.0 deletes such a box without making it again"
+  // migrate goes by the argument, the box itself by the variable.
+  var end = box.args.indexOf("--")
+  var homes = box.args.filter(function(a, at) { return box.args[at - 1] === "--home" && (end === -1 || at < end) })
+  if (env("HOME") !== job.hostHome || homes.length !== 1 || homes[0] !== job.hostHome) return "it has a home of its own, and distrobox 2.0 deletes such a box without making it again"
   if (box.autoRemove) return "it is deleted as soon as it stops"
   if (env("HOSTNAME") !== box.hostname) return "its hostname " + box.hostname + " would be lost"
   for (var i = 0; i < box.mounts.length; i++) {
-    var why = mountRefusal(box.mounts[i], job.hostHome)
+    var why = isOwnMount(box.mounts[i], job.hostHome) ? "" : mountRefusal(box.mounts[i], job.hostHome)
     if (why) return why
   }
   return ""
 }
 
-// Why this mount would not come back the same, or "".
+// A mount that every box has and distrobox makes again by itself, the same way.
+function isOwnMount(m, hostHome) {
+  var to = plainEnd(m.Destination)
+  var from = plainEnd(m.Source)
+  if (m.Type === "tmpfs") return ["/run", "/run/lock", "/var/lib/journal"].indexOf(to) !== -1
+  // No name says that nobody chose it. The question says the journal goes.
+  if (m.Type === "volume") return ["/dev/pts", "/var/log/journal", "/sys/fs/selinux"].indexOf(to) !== -1 && /^[0-9a-f]{64}$/.test(m.Name || "")
+  if (m.Type !== "bind") return false
+  if (from !== "/" && to === "/run/host" + from) return true
+  var writable = from === "/" ? to === "/run/host"
+    : from === "/dev/null" ? to === "/dev/ptmx"
+    : from === to && (["/tmp", "/dev", "/sys", hostHome].indexOf(to) !== -1 || /^\/run\/user\/\d+$/.test(to))
+  if (writable) return m.RW === true
+  return m.RW === false && (["/usr/bin/entrypoint", "/usr/bin/distrobox-export", "/usr/bin/distrobox-host-exec"].indexOf(to) !== -1
+    || from === to && ["/etc/hosts", "/etc/hostname", "/etc/resolv.conf"].indexOf(to) !== -1
+    || from === "/dev/null" && ["/run/.nopasswd", "/run/.distrobox.rootless"].indexOf(to) !== -1)
+}
+
+function plainEnd(path) {
+  return path.replace(/(.)\/+$/, "$1")
+}
+
+// Why a mount of the user's own would not come back the same, or "".
 function mountRefusal(m, hostHome) {
-  var to = m.Destination.replace(/(.)\/+$/, "$1")
-  var from = m.Source.replace(/(.)\/+$/, "$1")
-  if (m.Type === "tmpfs" && ["/run", "/run/lock", "/var/lib/journal"].indexOf(to) !== -1) return ""
-  if (m.Type === "volume") {
-    // Every 1.8 box has these. They hold nothing, and no name says so.
-    var own = ["/dev/pts", "/var/log/journal", "/sys/fs/selinux"].indexOf(to) !== -1 && /^[0-9a-f]{64}$/.test(m.Name || "")
-    return own ? "" : "its volume at " + to + " would be deleted"
-  }
-  if (m.Type !== "bind" || !isPlainPath(from) || !isPlainPath(to)) return "its mount at " + to + " is of an unknown kind"
-  // What distrobox mounts again by itself.
-  if (["/usr/bin/entrypoint", "/usr/bin/distrobox-export", "/usr/bin/distrobox-host-exec"].indexOf(to) !== -1) return ""
-  if (from === to && (["/etc/hosts", "/etc/hostname", "/etc/resolv.conf", "/tmp", "/dev", "/sys", hostHome].indexOf(to) !== -1 || /^\/run\/user\/\d+$/.test(to))) return ""
-  if (from === "/dev/null" && ["/dev/ptmx", "/run/.nopasswd", "/run/.distrobox.rootless"].indexOf(to) !== -1) return ""
-  if (to === "/run/host" + (from === "/" ? "" : from)) return ""
-  // The user's own.
+  var to = plainEnd(m.Destination)
+  var from = plainEnd(m.Source)
+  if (m.Type === "volume") return "its volume at " + to + " would be deleted"
+  // It is written as FROM:TO again.
+  if (m.Type !== "bind" || !isPlainPath(from) || !isPlainPath(to) || (from + to).indexOf(":") !== -1) return "its mount at " + to + " is of an unknown kind"
   if (m.RW !== true) return "its read-only " + to + " would become writable"
-  var dropped = ["/", "/dev", "/dev/null", "/sys", "/tmp"].indexOf(from) !== -1 || holds(hostHome + "/.local/share/distrobox", from)
-    || [hostHome, "/dev", "/run", "/sys", "/tmp", "/var/home", "/var/log/journal", "/etc/hosts", "/etc/hostname", "/etc/resolv.conf"].some(function(p) { return holds(p, to) })
+  if (["", "rprivate"].indexOf(m.Propagation || "") === -1) return "its mount at " + to + " would lose its setting " + m.Propagation
+  var dropped = ["/", "/dev", "/dev/null", "/sys", "/tmp"].indexOf(from) !== -1 || holds(scriptsDir(hostHome), from)
+    || [hostHome, "/dev", "/run", "/sys", "/tmp", "/var/home", "/var/log/journal", "/etc/hosts", "/etc/hostname", "/etc/resolv.conf",
+      "/usr/bin/entrypoint", "/usr/bin/distrobox-export", "/usr/bin/distrobox-host-exec"].some(function(p) { return holds(p, to) })
   return dropped ? "distrobox 2.0 would not keep its mount of " + from + " at " + to : ""
 }
 
@@ -2116,7 +2148,7 @@ function convertEnd(job, code, out) {
   if (code !== 0 || !rows.every(function(r) { return isContainerId(r[0]) && r.length === 2 }))
     return "It is not known whether " + job.name + " is still there" + (image ? "; its contents are in the image " + image : "")
   if (rows.some(function(r) { return r[0] === job.id })) return job.name + " was not converted; it is still there"
-  if (rows.some(function(r) { return trim(r[1]) === job.name }))
+  if (rows.some(function(r) { return normalizeName(r[1]) === job.name }))
     return job.name + " was made again, but converting it did not finish" + (image ? "; its old contents are also in the image " + image : "")
   return job.name + " was removed but not made again" + (image ? ". Its contents are in the image " + image + ": press c and use it as the image" : "")
 }

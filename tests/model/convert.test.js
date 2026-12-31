@@ -12,7 +12,7 @@ const ID = REAL.id
 const JOB = { id: ID, name: REAL.name, engine: "podman", hostHome: HOME }
 
 const inspected = over => Object.assign({
-  id: ID, name: REAL.name, label: "", autoRemove: false, hostname: "host",
+  id: ID, name: REAL.name, label: "", autoRemove: false, hostname: "host", args: ["--verbose", "--home", HOME, "--init", "0", "--", "echo --home /x"],
   env: ["HOSTNAME=host", "HOME=" + HOME, ""], mounts: REAL.mounts.filter(m => !MINE.includes(m.Destination))
 }, over)
 const real = to => REAL.mounts.find(m => m.Destination === to)
@@ -22,7 +22,8 @@ const bind = (from, to, rw) => plus({ Type: "bind", Source: from, Destination: t
 function check(box, phase, extra) {
   const start = Model.convertStart(Object.assign({}, JOB, extra), phase || "ask")
   const inspect = Model.convertStep(start.job, 0, "false\n", "")
-  return Model.convertStep(inspect.job, 0, typeof box === "string" ? box : JSON.stringify(box) + "\n", "")
+  const next = Model.convertStep(inspect.job, 0, typeof box === "string" ? box : JSON.stringify(box) + "\n", "")
+  return next.argv ? Model.convertStep(next.job, 0, "directory\n", "") : next
 }
 
 test("convert: a missing label or one below 2 is the older format", () => {
@@ -34,8 +35,8 @@ test("convert: a missing label or one below 2 is the older format", () => {
   eq(Model.normalizeBoxes(raw, {}, HOME, {})[0].old, false, "not asked yet")
   eq(Model.normalizeBoxes(raw, {}, HOME, null)[0].old, false, "distrobox 1.8")
   ok(/^older format, M converts it/.test(Model.rowsFor(Model.normalizeBoxes(raw, {}, HOME, { [ID]: "" }))[0].detail))
-  for (const v of ["2.0.0", "2.1", "10.0"]) ok(Model.canConvert(v), v)
-  for (const v of ["1.8.2.6", "", "dev"]) ok(!Model.canConvert(v), v)
+  for (const v of ["2.0.0", "2.1"]) ok(Model.canConvert(v), v)
+  for (const v of ["1.8.2.6", "", "dev", "3.0", "10.0", "20.0"]) ok(!Model.canConvert(v), v)
 })
 
 test("convert: M says why it does nothing", () => {
@@ -50,7 +51,7 @@ test("convert: a stock 1.8 box goes through, by exactly these commands", () => {
   const asked = check(inspected())
   ok(asked.done, asked.error)
   const go = check(inspected(), "go", { mounts: asked.job.mounts })
-  eq(go.stream, ["setsid", "env", "-u", "NOTIFY_SOCKET", "DBX_CONTAINER_MANAGER=podman", "DBX_NON_INTERACTIVE=0", "distrobox", "migrate", "--yes", REAL.name])
+  eq(go.stream, ["setsid", "env", "-u", "NOTIFY_SOCKET", "DBX_CONTAINER_MANAGER=podman", "DBX_NON_INTERACTIVE=0", "DBX_SCRIPTS_DIR=" + HOME + "/.local/share/distrobox", "distrobox", "migrate", "--yes", REAL.name])
   ok(!check(inspected()).argv && !check(inspected()).stream, "nothing runs before the question")
   ok(/changed since/.test(check(bind("/srv", "/data2"), "go", { mounts: asked.job.mounts }).error))
   eq(Model.convertStart(JOB, "go"), null, "not without the answer to the question")
@@ -76,6 +77,13 @@ const refused = [
   ["an unnamed volume elsewhere", plus({ Type: "volume", Name: "a".repeat(64), Source: "/v/a/_data", Destination: "/db", RW: true }), /would be deleted/],
   ["the home a second time", bind("/srv", HOME), /not keep/],
   ["/var/home, as on Fedora Atomic", bind("/var/home/me", "/var/home/me"), /not keep/],
+  ["another home in its arguments", inspected({ args: ["--home", "/srv/dev"] }), /home of its own/],
+  ["two homes in its arguments", inspected({ args: ["--home", HOME, "--home", "/srv/dev"] }), /home of its own/],
+  ["no arguments", inspected({ args: null }), /could not be read/],
+  ["a read-only /tmp", inspected({ mounts: inspected().mounts.map(m => m.Destination === "/tmp" ? Object.assign({}, m, { RW: false }) : m) }), /read-only \/tmp would become writable/],
+  ["a script of the user's in distrobox's place", bind("/srv/x", "/usr/bin/entrypoint"), /not keep/],
+  ["a colon in a path", bind("/srv/a:b", "/data"), /unknown kind/],
+  ["shared propagation", plus({ Type: "bind", Source: "/srv", Destination: "/data", RW: true, Propagation: "rshared" }), /lose its setting rshared/],
   ["another hosts file", bind("/srv/hosts", "/etc/hosts"), /not keep/],
   ["distrobox's own scripts", bind(HOME + "/.local/share/distrobox/x", "/x"), /not keep/],
   ["a bind that does not say if it is writable", plus({ Type: "bind", Source: "/srv", Destination: "/d" }), /writable/],
@@ -97,6 +105,15 @@ for (const [what, box, why] of refused) {
     }
   })
 }
+
+test("convert: a directory of the user's that is gone", () => {
+  for (const phase of ["ask", "go"]) {
+    const local = Model.convertStart(Object.assign({}, JOB, { mounts: check(bind("/srv/work", "/data")).job.mounts }), phase).job
+    const stat = Model.convertStep(Model.convertStep(local, 0, "false\n", "").job, 0, JSON.stringify(bind("/srv/work", "/data")), "")
+    eq(stat.argv.slice(1), ["stat", "-L", "-c", "%F", "--", "/nix", "/srv/work"])
+    ok(/cannot be converted: .*No such file/.test(Model.convertStep(stat.job, 1, "", "stat: cannot statx '/srv/work': No such file or directory").error))
+  }
+})
 
 test("convert: refused when the engine is elsewhere or does not answer", () => {
   const start = Model.convertStart(JOB, "ask").job
@@ -134,6 +151,7 @@ test("convert: what is there afterwards decides what is said", () => {
   ok(/was not converted; it is still there$/.test(Model.convertEnd(job, 0, other + ID + "\tt2\n")))
   ok(/made again, but .* image t:migrate-1$/.test(Model.convertEnd(job, 0, other + "e".repeat(64) + "\t" + JOB.name + "\n")))
   ok(/removed but not made again.*t:migrate-1/.test(Model.convertEnd(job, 0, "")))
+  ok(/made again/.test(Model.convertEnd(job, 0, "e".repeat(64) + "\t" + JOB.name + ",web/alias\n")), "docker with links")
   for (const [code, out] of [[125, ""], [0, "garbage"], [0, ID]]) ok(/not known.*t:migrate-1$/.test(Model.convertEnd(job, code, out)))
   // Before the removal the image may be half written.
   ok(!/image/.test(Model.convertEnd(Object.assign({}, job, { removing: false }), 125, "")))

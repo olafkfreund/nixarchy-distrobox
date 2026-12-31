@@ -59,8 +59,8 @@ convert-*" inspect "*autoRemove*)
   [ "$SCENARIO" = convert-cancel-check ] && sleep 5
   extra=
   [ "$SCENARIO" = convert-changed ] && [ "$(grep -c '^podman inspect .*autoRemove' "$FAKE_LOG")" -gt 1 ] && extra=',{"Type":"bind","Source":"/srv","Destination":"/data","RW":true}'
-  printf '{"id":"%s","name":"dev","label":"","autoRemove":false,"hostname":"h","env":["HOSTNAME=h","HOME=%s",""],"mounts":[{"Type":"bind","Source":"%s","Destination":"%s","RW":true}%s]}\n' \
-    "$6" "$home" "$home" "$home" "$extra"
+  printf '{"id":"%s","name":"dev","label":"","autoRemove":false,"hostname":"h","args":["--home","%s"],"env":["HOSTNAME=h","HOME=%s",""],"mounts":[{"Type":"bind","Source":"%s","Destination":"%s","RW":true}%s]}\n' \
+    "$6" "$home" "$home" "$home" "$home" "$extra"
   exit ;;
 convert-*" inspect "*HOME=*) printf '%s\t%s\t\n' "$(id_of dev)" "$HOME"; exit ;;
 esac

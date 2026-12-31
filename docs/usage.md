@@ -253,7 +253,8 @@ Nothing is wrong with such a box, and you do not have to convert it.
 
 `M` first checks the box, and then asks. On **Convert**, distrobox stops it, saves it
 as an image, deletes it, and makes it again from that image. The panel shows the step
-and the log. Extra engine flags, such as a memory limit, and the platform are not kept.
+and the log. Extra engine flags, such as a memory limit, the platform
+and the box's own system journal are not kept.
 
 distrobox 2.0.0 deletes the old box before it makes the new one, and some boxes do not
 survive that. These are refused before anything is touched:
@@ -262,7 +263,8 @@ survive that. These are refused before anything is touched:
   deleted and not made again;
 - a box with a volume (not a directory of yours), which would be deleted;
 - a box with a read-only directory, which would become writable;
-- a box with a mount that distrobox 2.0 leaves out or adds twice, such as one from `/tmp`;
+- a box with a mount that distrobox 2.0 leaves out or adds twice, such as one from `/tmp`,
+  or of a directory that is no longer there;
 - a box that is deleted when it stops, or whose hostname would be lost;
 - a box on an engine on another machine, or one that cannot be checked.
 
