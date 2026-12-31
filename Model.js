@@ -997,8 +997,9 @@ function allowsVerb(row, verb, lock) {
 
 var HOME_PROTECTED = ["", "/.config", "/.ssh", "/.local/share/distrobox", "/.local/share/containers"]
 
-// HOME only: the rest of the environment can hold secrets.
-var SURVEY_FORMAT = '{"id":{{json .Id}},"name":{{json .Name}},"home":[{{range .Config.Env}}{{if and (ge (len .) 5) (eq (slice . 0 5) "HOME=")}}{{json .}},{{end}}{{end}}""],"mounts":{{json .Mounts}}}'
+// HOME only: the rest of the environment can hold secrets. {{.Id}} bare: podman
+// does not know it inside json.
+var SURVEY_FORMAT = '{"id":"{{.Id}}","name":{{json .Name}},"home":[{{range .Config.Env}}{{if and (ge (len .) 5) (eq (slice . 0 5) "HOME=")}}{{json .}},{{end}}{{end}}""],"mounts":{{json .Mounts}}}'
 
 function isPlainPath(value) {
   return typeof value === "string" && /^\/[^\x00-\x1f\x7f]*$/.test(value)
