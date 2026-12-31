@@ -198,8 +198,12 @@ additional_packages="rustup"
 - The plugin reads the file itself and never runs `distrobox assemble`,
   because assemble runs the file's values as shell. The same file still works
   with `distrobox assemble create --file …` in a terminal.
-- **Refused, with the reason shown:** `exported_apps`, `exported_bins`,
-  `root=true`, `replace=true`, unknown keys, a single-value key set twice,
+- `exported_apps` and `exported_bins` name what to put on the desktop, as words:
+  an app by its name or its file name, a program by its full path in the box.
+  The form says "After its first start this exports …". On Enter the box is
+  created, started and exported from, in one log. What is not found is named, and
+  the rest is still exported. `exported_bins_path` can only be `~/.local/bin`.
+- **Refused, with the reason shown:** `root=true`, `replace=true`, unknown keys, a single-value key set twice,
   two sections with the same name, an `include` of a section with an error,
   and any value the form would refuse. `start_now` and `name=` are ignored,
   with a note.
@@ -221,6 +225,35 @@ the box itself printed. A box that stopped with an error also has a button for i
 Esc goes back, and `L` again reads it afresh. It works while something else is
 running, and leaves that job's own log (`o`) alone. The log can hold anything a
 program in the box printed, so look at it before you share it.
+
+### Export apps and programs
+
+`E` shows what a box can put on your desktop, starting the box first if it is
+stopped. Its apps are listed by name, and what is exported already is marked.
+
+- **Enter** (or Space, or a click) exports the app, or takes its export back.
+  An exported app is in the launcher as "Name (on box)".
+- **`/`** goes to the field at the bottom. Type a program's full path in the box,
+  such as `/usr/bin/htop`, and press Enter. It becomes a command of that name in
+  `~/.local/bin`, which must be on your `PATH` to be found.
+- **Esc** goes back to the list.
+
+Nothing of yours is written over: if a file with that name is there already and is
+not an export of this box, the export is refused. Taking one back deletes only a
+file that is still this box's export at that moment.
+
+The files are written by distrobox itself, which has two effects:
+
+- It copies an app's icons to `~/.local/share/icons`. They stay there when the
+  export is taken back, and in rare cases one can replace an icon file of the same
+  name.
+- An exported app or program starts its box without the plugin. On a desktop that
+  hands `NOTIFY_SOCKET` to its apps, stopping a box that was started that way can
+  end your session. Start the box from the plugin first.
+
+Only apps with a launcher that is meant to be shown are listed, and only paths made
+of letters, digits and `. _ + @ -` can be exported. For services and other
+options, run `distrobox-export` inside the box.
 
 ### Clone
 

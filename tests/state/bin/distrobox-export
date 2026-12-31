@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Writes what 1.8.2.6 really wrote, and like it over anything that is there.
+echo "distrobox-export ${*//$BOX_ROOT/}" >> "$FAKE_LOG"
+src=${*: -1}
+case "$*" in
+"--app "*) cp "$FIXTURES/distrobox-1.8.2.6/export-app.desktop" "$HOME/.local/share/applications/t1-${src##*/}" ;;
+"--export-path $HOME/.local/bin --bin "*) cp "$FIXTURES/distrobox-1.8.2.6/export-bin" "$HOME/.local/bin/${src##*/}" ;;
+esac

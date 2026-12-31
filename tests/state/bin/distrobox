@@ -15,7 +15,10 @@ case "$SCENARIO $*" in
 "comma-early --version") sleep 0.6; replay 2.0.0 version; exit 0 ;;
 "comma-unknown --version") echo "distrobox version 2.0.0"; exit 1 ;;
 *" --version") replay 2.0.0 version; exit 0 ;;
-"create-taken-1 create "* | "steps-refused create "*) replay 1.8.2.6 dup; exit 0 ;;
+"create-export-cancel create "*) sleep 5; exit 0 ;;
+"create-export-nostart enter --name t1 -T -- true") echo "Error: it broke" >&2; exit 1 ;;
+"create-export-cancel-start enter --name t1 -T -- true") sleep 5; exit 0 ;;
+"create-export-refused create "* | "create-taken-1 create "* | "steps-refused create "*) replay 1.8.2.6 dup; exit 0 ;;
 "create-taken-2 create "*) replay 2.0.0 dup; exit 1 ;;
 "delete-refused rm "*) replay 2.0.0 rm-fail; exit 0 ;;
 gone-*" enter --name gone "*) replay 1.8.2.6 start-gone; exit 0 ;;
@@ -25,6 +28,26 @@ gone-*" upgrade gone")
   exit 0
   ;;
 esac
+
+# export-*: the box t1 has the app and the programs of the fixtures. The real
+# find runs; its paths are moved into $BOX_ROOT.
+if [[ $SCENARIO == *export-* && "$*" == "enter --name t1 -T -- env LC_ALL=C.UTF-8 DISTROBOX_HOST_HOME=$HOME find "* ]]; then
+  shift 8
+  case "$*" in
+  *" -exec grep "*)
+    echo "Starting container..." >&2
+    cat "$FIXTURES/apps.txt"
+    echo "find: '/usr/local/share/applications': No such file or directory" >&2
+    echo "2026/12/31 14:08:39 failed to execute enter command: failed to enter the container: error running the interactive command :exit status 1" >&2
+    exit 1 ;;
+  esac
+  # Is the target free? It is one of the host's.
+  if [[ "$2" == "$HOME/"* ]]; then exec "$@"; fi
+  [[ "$SCENARIO" == export-cancel || "$SCENARIO" == create-export-cancel-end ]] && sleep 5
+  src=$3
+  shift 3
+  exec find -L "$BOX_ROOT$src" "$@"
+fi
 
 # What 2.0.0 printed when it converted a real box, up to the line given.
 migrated() { sed "s/t[12]\([':]\)/dev\1/g;/$2/q" "$FIXTURES/distrobox-2.0.0/$1.err" >&2; }

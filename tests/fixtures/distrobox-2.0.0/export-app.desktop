@@ -1,0 +1,12 @@
+[Desktop Entry]
+StartupWMClass=org.demo.Viewer
+Type=Application
+Name=Viewer (on t1)
+Name[de]=Betrachter (on t1)
+Exec=distrobox enter -n t1 -- viewer %U
+Icon=viewer
+Actions=new;
+
+[Desktop Action new]
+Name=New Window (on t1)
+Exec=distrobox enter -n t1 -- viewer --new

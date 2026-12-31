@@ -77,9 +77,9 @@ test("circular, missing and over-deep includes make the section unusable", () =>
   ok(one(deep, "s0").reasons.some(r => r.indexOf("deeper") !== -1))
 })
 
-test("refused keys: exported_*, root, replace, unknown, a key set twice, a non-boolean", () => {
+test("refused keys: root, replace, unknown, a key set twice, a non-boolean", () => {
   const img = "image=quay.io/toolbx/arch-toolbox:latest"
-  for (const [line, word] of [["exported_apps=firefox", "exported_apps"], ["exported_bins=/usr/bin/x", "exported_bins"],
+  for (const [line, word] of [["exported_bins=htop", "exported_bins"], ["exported_bins=/usr/bin/a;b", "exported_bins"], ["exported_bins_path=/usr/bin", "exported_bins_path"],
       ["root=true", "root"], ["replace=true", "replace"], ["platform=linux/amd64", "unknown"], ["colour=red", "unknown"],
       ["image=quay.io/x/y:1", "more than once"], ["init = true", "true or false"]]) {
     const t = one(`[a]\n${img}\n${line}`)
@@ -87,6 +87,18 @@ test("refused keys: exported_*, root, replace, unknown, a key set twice, a non-b
     ok(t.reasons.some(r => r.indexOf(word) !== -1), line + " -> " + t.reasons.join(" | "))
   }
   ok(one(`[a]\n${img}\nroot=false\nreplace=false`).usable)
+})
+
+test("exports: words, each once, and only of the template that is chosen", () => {
+  const img = "image=quay.io/toolbx/arch-toolbox:latest"
+  const t = one(`[a]\n${img}\nexported_apps="htop  Viewer"\nexported_apps=htop\nexported_bins=/usr/bin/x /usr/bin/y\nexported_bins_path=~/.local/bin`)
+  ok(t.usable, t.reasons.join())
+  eq(t.form.exports, { apps: ["htop", "Viewer"], bins: ["/usr/bin/x", "/usr/bin/y"] })
+  const form = Model.applyFileTemplate(Model.emptyForm(), t)
+  ok(/After its first start this exports htop, Viewer, \/usr\/bin\/x, \/usr\/bin\/y$/.test(Model.formHint(form, "/home/me")))
+  for (const id of ["", "fedora"]) eq([Model.applyTemplate(form, id).exports, /export/.test(Model.formHint(Model.applyTemplate(form, id), "/home/me"))], [undefined, false])
+  eq(Model.applyFileTemplate(form, one(`[b]\n${img}`)).exports, undefined)
+  eq(Model.applyFileTemplate(form, one(`[b]\n${img}\nexported_apps=`)).exports, undefined)
 })
 
 test("start_now and name are noted and ignored", () => {

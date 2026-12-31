@@ -24,6 +24,7 @@
         ./BoxList.qml
         ./CreateForm.qml
         ./LogView.qml
+        ./ExportView.qml
         ./ShortcutSheet.qml
       ];
 

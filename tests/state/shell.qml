@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import "."
 import "Model.js" as Model
 
@@ -67,6 +68,53 @@ ShellRoot {
         else if (!DistroboxState.deleteWithHome(job)) finish("refused: " + DistroboxState.lastError)
         else next()
       })
+    })
+  }
+  readonly property string home: Quickshell.env("HOME")
+  readonly property string viewer: "/usr/share/applications/org.demo.Viewer.desktop"
+  Process { id: swap; command: ["bash", "-c", "echo mine now > " + t.home + "/.local/bin/env"] }
+  function withExports(exports, next) {
+    listed(function() {
+      after(300, function() {
+        var f = form("")
+        if (exports) f.exports = exports
+        if (!DistroboxState.create(f)) finish(DistroboxState.lastError)
+        else next()
+      })
+    })
+  }
+  // null: the notice does not matter.
+  function exportsEnded(exit, notice, exported) {
+    until("the end", 4000, idle, function() {
+      after(400, function() {
+        var got = [DistroboxState.streamExit, notice === null ? null : DistroboxState.lastError, DistroboxState.exportList ? DistroboxState.exportList.exports.length : 0]
+        finish(JSON.stringify(got) === JSON.stringify([exit, notice, exported]) ? "" : JSON.stringify(got))
+      })
+    })
+  }
+  function exportsShown(next) {
+    listed(function() {
+      DistroboxState.showExports("t1")
+      until("the exports", 3000, function() { return idle() && DistroboxState.exportList }, function() {
+        if (DistroboxState.lastError) finish(DistroboxState.lastError)
+        else next(DistroboxState.exportList)
+      })
+    })
+  }
+  function outAndBack(kind, path) {
+    exportsShown(function() {
+      DistroboxState.addExport("t1", kind, path)
+      until("the export", 3000, function() { return idle() && DistroboxState.exportList.exports.length === 1 }, function() {
+        if (DistroboxState.exportList.apps.length !== 1) { finish("the apps are gone"); return }
+        DistroboxState.dropExport("t1", DistroboxState.exportList.exports[0].file)
+        until("the way back", 3000, function() { return idle() && DistroboxState.exportList.exports.length === 0 }, function() { finish(DistroboxState.lastError) })
+      })
+    })
+  }
+  function exportRefused(path, want) {
+    exportsShown(function() {
+      DistroboxState.addExport("t1", "bin", path)
+      noticed(want)
     })
   }
   function converted(next) {
@@ -429,6 +477,83 @@ ShellRoot {
         DistroboxState.checkHome(Model.boxByName(DistroboxState.boxes, "dev"), function() { asked += 1 })
         until("the check", 3000, idle, function() {
           after(200, function() { finish(asked === 0 && /is your own home/.test(DistroboxState.lastError) ? "" : "asked " + asked + ", notice: " + DistroboxState.lastError) })
+        })
+      })
+    },
+    "create-export-ok": function() {
+      withExports({ apps: ["viewer", "nope"], bins: ["/usr/bin/env", "/usr/bin/less"] }, function() {
+        exportsEnded(1, "Not exported: t1 has no app nope; " + home + "/.local/bin/less is already there and is not from t1", 2)
+      })
+    },
+    // The log must not say done while the exports are still being made.
+    "create-export-cancel-end": function() {
+      withExports({ apps: ["viewer"], bins: [] }, function() {
+        until("the run", 3000, function() { return DistroboxState.stepJob && DistroboxState.stepJob.step === "run" }, function() {
+          after(200, function() {
+            var during = [DistroboxState.streamExit, DistroboxState.logRunning]
+            DistroboxState.cancel()
+            var log = DistroboxState.log
+            if (JSON.stringify(during) !== "[-1,true]" || DistroboxState.logRunning || log[log.length - 1] !== "── cancelled") finish(JSON.stringify([during, log]))
+            else exportsEnded(-1, null, 0)
+          })
+        })
+      })
+    },
+    "export-engine": function() {
+      exportsShown(function() {
+        DistroboxState.settings = { containerManager: "docker" }
+        after(100, function() { finish(DistroboxState.exportList ? "the podman list is still there" : "") })
+      })
+    },
+    "create-export-blank": function() {
+      withExports(undefined, function() { exportsEnded(0, "", 0) })
+    },
+    "create-export-refused": function() {
+      withExports({ apps: ["viewer"], bins: [] }, function() { exportsEnded(1, "Distrobox named 'v1-a' already exists.", 0) })
+    },
+    "create-export-nostart": function() {
+      withExports({ apps: ["viewer"], bins: [] }, function() { exportsEnded(1, "t1 was created but did not start; nothing was exported — o shows the log", 0) })
+    },
+    "create-export-cancel": function() {
+      withExports({ apps: ["viewer"], bins: [] }, function() { after(500, function() { DistroboxState.cancel(); exportsEnded(-1, null, 0) }) })
+    },
+    "create-export-cancel-start": function() {
+      withExports({ apps: ["viewer"], bins: [] }, function() {
+        until("the start", 3000, function() { return DistroboxState.createExports && DistroboxState.createExports.starting && DistroboxState.streaming }, function() {
+          after(300, function() { DistroboxState.cancel(); exportsEnded(-1, null, 0) })
+        })
+      })
+    },
+    "export-show": function() {
+      exportsShown(function(list) {
+        finish(JSON.stringify([list.name, list.apps, list.exports]) === JSON.stringify(["t1", [{ file: viewer, name: "Viewer" }], []]) ? "" : JSON.stringify(list))
+      })
+    },
+    "export-app": function() { outAndBack("app", viewer) },
+    "export-bin": function() { outAndBack("bin", "/usr/bin/env") },
+    "export-taken": function() { exportRefused("/usr/bin/less", "Not exported: " + home + "/.local/bin/less is already there and is not from t1") },
+    "export-link": function() { exportRefused("/usr/bin/link", "Not exported: " + home + "/.local/bin/link is already there and is not from t1") },
+    "export-gone": function() { exportRefused("/usr/bin/plain", "Not exported: t1 has no program /usr/bin/plain that can be run") },
+    "export-swap": function() {
+      exportsShown(function() {
+        DistroboxState.addExport("t1", "bin", "/usr/bin/env")
+        until("the export", 3000, function() { return idle() && DistroboxState.exportList.exports.length === 1 }, function() {
+          swap.running = true
+          after(300, function() {
+            DistroboxState.dropExport("t1", home + "/.local/bin/env")
+            noticed(home + "/.local/bin/env is not an export of t1 any more; nothing was deleted")
+          })
+        })
+      })
+    },
+    "export-cancel": function() {
+      exportsShown(function() {
+        DistroboxState.addExport("t1", "bin", "/usr/bin/env")
+        until("the run", 3000, function() { return DistroboxState.stepJob && DistroboxState.stepJob.step === "run" }, function() {
+          after(200, function() {
+            DistroboxState.cancel()
+            noticed("Cancelled while exporting /usr/bin/env; it may be on the desktop already")
+          })
         })
       })
     },

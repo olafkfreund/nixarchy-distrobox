@@ -61,7 +61,7 @@ FocusScope {
     for (var i = 0; i < column.children.length; i++) {
       var child = column.children[i]
       if (!child.visible) continue
-      if (child === list || child === createForm || child === logView || child === snippetView) continue
+      if (child === list || child === createForm || child === logView || child === snippetView || child === exportView) continue
       total += child.height + column.spacing
     }
     return total
@@ -90,7 +90,7 @@ FocusScope {
 
   // ------------------------------------------------------------------ state
 
-  // list | form | log | snippet. Everything but the list owns the keyboard
+  // list | form | log | snippet | export. Everything but the list owns the keyboard
   // while open.
   property string mode: "list"
 
@@ -188,6 +188,7 @@ FocusScope {
     if (owner === "confirm") keyRoot.forceActiveFocus()
     else if (owner === "log") logView.forceActiveFocus()
     else if (owner === "snippet") snippetView.forceActiveFocus()
+    else if (owner === "export") exportView.focusRows()
     else if (owner === "form") createForm.focusCurrent()
     else if (owner === "filter") { root.filterHeld = false; filterField.forceActiveFocus() }
     else keyCatcher.forceActiveFocus()
@@ -245,6 +246,17 @@ FocusScope {
   }
 
   // L: what the box itself printed, for one that will not start.
+  // The rows are of a box of the other engine.
+  Connections {
+    target: DistroboxState
+    function onEngineChanged() { if (root.mode === "export") root.setMode("list") }
+  }
+
+  function showExports(name) {
+    if (!DistroboxState.showExports(name)) return
+    exportView.start(name)
+    setMode("export")
+  }
   function showLog(box) {
     var ticket = ++root.logTicket
     root.snippetTitle = "log of " + box.name
@@ -428,6 +440,7 @@ FocusScope {
     else if (key === "L") dispatch(cursorBox.name, "log")
     else if (key === "C") cloneAtCursor()
     else if (key === "M") askConvert(cursorBox)
+    else if (key === "E") showExports(cursorBox.name)
     else if (key === "g") upgrade(cursorBox.name)
   }
 
@@ -640,7 +653,7 @@ FocusScope {
           height: visible ? implicitHeight : 0
           lines: DistroboxState.log
           title: DistroboxState.streamTitle
-          running: DistroboxState.streaming
+          running: DistroboxState.logRunning
           exitCode: DistroboxState.streamExit
           steps: true
           progress: DistroboxState.streamProgress
@@ -651,6 +664,25 @@ FocusScope {
           fontFamily: root.fontFamily
           onBackRequested: root.setMode("list")
           onCancelRequested: DistroboxState.cancel()
+        }
+
+        ExportView {
+          id: exportView
+          fontRow: root.fontRow
+          fontLabel: root.fontLabel
+          fontGlyph: root.fontGlyph
+          maxHeight: root.availableContent
+          visible: root.mode === "export"
+          width: parent.width
+          height: visible ? implicitHeight : 0
+          list: DistroboxState.exportList && DistroboxState.exportList.name === boxName ? DistroboxState.exportList : null
+          busy: DistroboxState.mutating
+          foreground: root.foreground
+          fontFamily: root.fontFamily
+          onBackRequested: root.setMode("list")
+          onCancelRequested: DistroboxState.cancel()
+          onExportRequested: function(kind, path) { DistroboxState.addExport(boxName, kind, path) }
+          onTakeBackRequested: function(file) { DistroboxState.dropExport(boxName, file) }
         }
 
         // A second instance, not new bindings on the one above: that one
@@ -850,7 +882,7 @@ FocusScope {
           width: parent.width
           visible: text !== "" && DistroboxState.lastError === "" && root.mode === "list"
           text: {
-            if (DistroboxState.streaming) return DistroboxState.streamProgress + " · " + Model.elapsedText(DistroboxState.streamSeconds) + "   o to watch"
+            if (DistroboxState.logRunning) return DistroboxState.streamProgress + " · " + Model.elapsedText(DistroboxState.streamSeconds) + "   o to watch"
             if (DistroboxState.streamExit >= 0) {
               return DistroboxState.streamTitle + (DistroboxState.streamExit === 0 ? " finished" : " failed") +
                 "   o shows the log"
@@ -858,7 +890,7 @@ FocusScope {
             return ""
           }
           textFormat: Text.PlainText
-          color: DistroboxState.streaming ? Commons.Color.accent : root.dim
+          color: DistroboxState.logRunning ? Commons.Color.accent : root.dim
           font.family: root.fontFamily
           font.pixelSize: root.fontRow
           elide: Text.ElideRight

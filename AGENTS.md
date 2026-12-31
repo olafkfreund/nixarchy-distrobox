@@ -73,8 +73,8 @@ Troubleshooting in `docs/usage.md`.
 | `Model.js` | All logic: parsing engine output, rows, validation, and every command's argv. Pure `.pragma library` with no QML, tested under Node. |
 | `qmldir` | Declares `DistroboxState` a singleton, so the bar and the menu share one instance. |
 | `DistroboxState.qml` | Data, polling, the operation lock, the stream log, and every `Process`. |
-| `DistroboxView.qml` | Interaction: modes (list / form / log), cursor, filter, confirmations, keys. Shared by both surfaces. |
-| `BoxList.qml`, `CreateForm.qml`, `LogView.qml`, `ShortcutSheet.qml` | Drawing pieces used by the view. |
+| `DistroboxView.qml` | Interaction: modes (list / form / log / snippet / export), cursor, filter, confirmations, keys. Shared by both surfaces. |
+| `BoxList.qml`, `CreateForm.qml`, `ExportView.qml`, `LogView.qml`, `ShortcutSheet.qml` | Drawing pieces used by the view. |
 | `Panel.qml` | The bar widget host: glyph, `KeyboardPanel` popup, and IPC target `nixarchy.distrobox.bar`. |
 | `Menu.qml` | The full-screen menu host (manifest kind `menu`). It scales the view 1.45×. |
 | `manifest.json` | Plugin id `nixarchy.distrobox`, kinds `menu` + `bar-widget`, settings schema. No `keepLoaded`: the view loads on first open. |

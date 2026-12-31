@@ -78,6 +78,7 @@ ps)
   gone-*) box gone; box z ;;
   logs-*) box slow; box z ;;
   erase-* | convert-*) box dev ;;
+  export-*) box t1 ;;
   *) box shared ;;
   esac
   ;;
