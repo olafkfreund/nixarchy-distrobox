@@ -972,7 +972,9 @@ FocusScope {
 
         BorderSurface {
           id: confirmCard
-          width: Math.min(parent.width - Style.space(32), Style.space(370))
+          // Three choices can be wider than the usual card.
+          width: Math.min(parent.width - Style.space(32), Math.max(Style.space(370),
+                 confirmChoiceRow.implicitWidth + confirmCard.contentLeftInset + confirmCard.contentRightInset))
           // Grows with the wrapped message, so a narrow host does not squeeze
           // the text into the buttons.
           height: confirmCard.contentTopInset + confirmCard.contentBottomInset
@@ -1006,6 +1008,7 @@ FocusScope {
             }
 
             Row {
+              id: confirmChoiceRow
               anchors.right: parent.right
               anchors.bottom: parent.bottom
               spacing: Style.space(10)
